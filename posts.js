@@ -2,14 +2,16 @@ import {
   ActionRowBuilder,
   ButtonBuilder,
   ButtonStyle,
+  ChannelType,
   LabelBuilder,
   ModalBuilder,
+  PermissionFlagsBits as P,
   TextInputBuilder,
   TextInputStyle,
   RESTJSONErrorCodes,
 } from 'discord.js'
-import { palette, templates } from './content.js'
-import { colorMenu, colorSamples, ensurePalette } from './colors.js'
+import { colorChoices, templates } from './content.js'
+import { colorMenu, ensurePalette } from './colors.js'
 import { UserError } from './errors.js'
 
 function footer(kind) {
@@ -53,10 +55,12 @@ function card(kind, { title, description }, preview = false, ids) {
     throw new UserError('Fill in both the title and body.')
   const embed = { title, description, color: templates[kind].color, footer: { text: footer(kind) } }
   if (kind === 'roles') {
-    const samples = palette.every((entry) => ids?.[entry.key])
-      ? colorSamples(ids)
-      : palette.map((entry) => entry.emoji + ' ' + entry.name + ' (' + entry.key + ')').join('  ')
-    embed.fields = [{ name: 'Name colors', value: samples }]
+    const samples = colorChoices.map(({ key, emoji, name }) => {
+      if (key === 'reset') return `${emoji}  **${name}**`
+      const role = ids?.[key] ? `<@&${ids[key]}>` : name
+      return `${emoji}  **${key[0].toUpperCase() + key.slice(1)}** · ${role}`
+    })
+    embed.fields = [{ name: 'Pick a reaction', value: samples.join('\n') }]
   }
   return {
     embeds: [embed],
@@ -77,7 +81,8 @@ export function preview(target, draft, ids, test = false) {
   payload.content = `**Private preview** · ${messageId ? 'Update in' : 'Post to'} <#${channelId}>`
   if (test) payload.content += '\nTest only. No live posts or roles will change.'
   else if (kind === 'roles')
-    payload.content += '\nPublishing sets up eight permission-free color roles.'
+    payload.content +=
+      '\nPublishing sets up eight permission-free color roles and adds their reactions.'
   function button(action, label, style) {
     return new ButtonBuilder()
       .setCustomId(action + ':' + target)
@@ -96,6 +101,16 @@ export function preview(target, draft, ids, test = false) {
   return payload
 }
 
+// Optional first install on a worker. Leave staff edits and deletions alone.
+export async function installPicker(guild, channelId, store) {
+  if (!channelId || store.data.posts['roles:' + channelId]) return
+  const channel = guild.channels.cache.get(channelId)
+  if (channel?.type !== ChannelType.GuildText) {
+    throw new UserError('Choose a text channel in this server for the color picker.')
+  }
+  return publish(channel, 'roles', '', templates.roles, store, channelId)
+}
+
 export async function publish(channel, kind, messageId, draft, store, nonce) {
   if (channel.id === store.data.testRoom?.channelId) {
     throw new UserError('This is now a test room. Reopen the editor to send a test.')
@@ -106,7 +121,28 @@ export async function publish(channel, kind, messageId, draft, store, nonce) {
   if (managed && (saved?.id ?? '') !== messageId) {
     throw new UserError(`This preview is out of date. Reopen **/club ${kind}**.`)
   }
-  if (kind === 'roles') await ensurePalette(channel.guild, store)
+  if (kind === 'roles') {
+    const permissions = channel.permissionsFor(channel.guild.members.me)
+    if (
+      !permissions.has([
+        P.ViewChannel,
+        P.SendMessages,
+        P.EmbedLinks,
+        P.ReadMessageHistory,
+        P.AddReactions,
+      ])
+    ) {
+      throw new UserError(
+        'Check my channel access, Embed Links, Read Message History and Add Reactions.',
+      )
+    }
+    if (!permissions.has(P.ManageMessages)) {
+      throw new UserError(
+        'Give me Manage Messages in the picker channel so I can clear each reaction.',
+      )
+    }
+    await ensurePalette(channel.guild, store)
+  }
   const payload = card(kind, draft, false, store.data.roles)
   let message
   if (messageId) {
@@ -121,6 +157,11 @@ export async function publish(channel, kind, messageId, draft, store, nonce) {
   if (managed) {
     const post = { id: message.id, title: draft.title, description: draft.description }
     store.update({ posts: { ...store.data.posts, [key]: post } })
+  }
+  if (kind === 'roles') {
+    // Save the ID first. A retry after a partial failure edits the same post.
+    // Discord's own-reaction PUT is idempotent. Keep the order of the legend.
+    for (const { emoji } of colorChoices) await message.react(emoji)
   }
   return message.url
 }

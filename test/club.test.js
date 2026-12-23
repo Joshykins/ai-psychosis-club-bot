@@ -5,11 +5,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Collection, PermissionFlagsBits as P, RESTJSONErrorCodes } from 'discord.js'
 import { palette, templates, welcomes } from '../content.js'
-import { ensurePalette, paintRole, setColor } from '../colors.js'
+import { ensurePalette, onColorReaction, paintRole, setColor } from '../colors.js'
 import { onJoin, pickWelcome } from '../welcome.js'
 import { postKind, preview, publish } from '../posts.js'
 import { openStore } from '../store.js'
-import { commands, interactionHandler } from '../interactions.js'
+import { commands, clubHandlers } from '../interactions.js'
 
 const clubId = '100000000000000000'
 
@@ -113,6 +113,101 @@ test('publishing roles provisions once, survives restart and repairs deleted rol
   assert.notEqual(reopened.data.roles.red, old)
 })
 
+test('first install seeds the legend once, and rapid picks and reset clear only the member tap', async (t) => {
+  const { guild, store, held, channel, sent, reactions, dir } = fixture(t)
+  const { setupPicker } = clubHandlers(store, clubId)
+  await setupPicker(guild)
+  await setupPicker({ ...guild, id: 'other' }, channel.id)
+  assert.equal(sent.length, 0)
+  await setupPicker(guild, channel.id)
+  const { reactionAdd, setupPicker: restart } = clubHandlers(openStore(dir), clubId)
+  await restart(guild, channel.id)
+  assert.equal(sent.length, 1)
+  assert.deepEqual(sent[0].allowedMentions.parse, [])
+  assert.deepEqual(reactions, [...palette.map((entry) => entry.emoji), '↩️'])
+  const rows = sent[0].embeds[0].fields[0].value.split('\n')
+  for (const [i, { key, emoji }] of palette.entries()) {
+    assert.ok(rows[i].startsWith(emoji))
+    assert.ok(rows[i].includes(`<@&${store.data.roles[key]}>`))
+  }
+  assert.match(rows.at(-1), /↩️.*Reset/)
+
+  const removed = []
+  const message = { id: '1', guild, channelId: channel.id, partial: true }
+  const tap = (name) =>
+    reactionAdd(
+      {
+        message,
+        emoji: { name },
+        users: { remove: async (id) => removed.push([name, id]) },
+      },
+      { id: 'person' },
+    )
+  held.set('team', { colors: { primaryColor: 0 } })
+  await Promise.all([tap('🔥'), tap('🖥')])
+  assert.deepEqual([...held.keys()], ['team', store.data.roles.blue])
+  await tap('↩')
+  assert.deepEqual([...held.keys()], ['team'])
+  assert.deepEqual(removed, [
+    ['🔥', 'person'],
+    ['🖥', 'person'],
+    ['↩', 'person'],
+  ])
+})
+
+test('only recognized taps on a saved live picker can change roles or remove reactions', async (t) => {
+  const { guild, store, channel, held, roles } = fixture(t)
+  const { setupPicker, reactionAdd } = clubHandlers(store, clubId)
+  await setupPicker(guild, channel.id)
+  const removed = []
+  const reaction = {
+    message: { id: '1', guild, channelId: channel.id },
+    emoji: { name: '🔥' },
+    users: { remove: async (id) => removed.push(id) },
+  }
+  const user = { id: 'person' }
+  await reactionAdd(reaction, { ...user, bot: true })
+  await reactionAdd({ ...reaction, emoji: { name: '🔥', id: 'custom' } }, user)
+  await reactionAdd({ ...reaction, emoji: { name: '🎲' } }, user)
+  for (const change of [{ id: 'old' }, { channelId: 'other' }, { guild: { id: 'else' } }]) {
+    await reactionAdd({ ...reaction, message: { ...reaction.message, ...change } }, user)
+  }
+  store.update({ testRoom: { channelId: channel.id } })
+  await reactionAdd(reaction, user)
+  assert.deepEqual(removed, [])
+  assert.equal(held.size, 0)
+  store.update({ testRoom: null })
+  roles.get(store.data.roles.orange).permissions.bitfield = P.Administrator
+  await assert.rejects(onColorReaction(reaction, user, store, clubId), /repurposed/)
+  assert.equal(held.size, 0)
+  assert.deepEqual(removed, [user.id])
+})
+
+test('picker checks access before creating roles and a failed seed can be repaired in place', async (t) => {
+  const { guild, store, channel, sent, roles, reactions } = fixture(t)
+  const { setupPicker } = clubHandlers(store, clubId)
+  channel.permissionsFor = () => ({ has: (permission) => permission !== P.ManageMessages })
+  await assert.rejects(setupPicker(guild, channel.id), /Manage Messages/)
+  channel.permissionsFor = () => ({ has: (p) => ![p].flat().includes(P.AddReactions) })
+  await assert.rejects(setupPicker(guild, channel.id), /Add Reactions/)
+  assert.equal(roles.size, 0)
+  assert.equal(sent.length, 0)
+  channel.permissionsFor = () => ({ has: () => true })
+  const send = channel.send
+  channel.send = async (payload) => ({
+    ...(await send(payload)),
+    react: async () => {
+      throw Error('rate limited')
+    },
+  })
+  await assert.rejects(setupPicker(guild, channel.id), /rate limited/)
+  channel.messages = { edit: async (id) => ({ id, react: (emoji) => reactions.push(emoji) }) }
+  await publish(channel, 'roles', store.data.posts['roles:123'].id, templates.roles, store, '2')
+  assert.equal(sent.length, 1)
+  assert.equal(roles.size, palette.length)
+  assert.equal(reactions.length, palette.length + 1)
+})
+
 test('color switches and reset leave unrelated roles alone, including during a failed switch', async (t) => {
   const { guild, store, held, member } = fixture(t)
   await ensurePalette(guild, store)
@@ -211,10 +306,7 @@ test('restrict admin actions at registration and again on button clicks', async 
     String(P.ManageGuild),
   )
   let reply
-  await interactionHandler(
-    store,
-    clubId,
-  )({
+  await clubHandlers(store, clubId).interaction({
     guildId: clubId,
     inCachedGuild: () => true,
     isChatInputCommand: () => false,
@@ -232,7 +324,7 @@ test('restrict admin actions at registration and again on button clicks', async 
 test('test room replays specific intros and buttons without touching live settings', async (t) => {
   const { store, guild, member, channel, sent, reactions, roles, dir } = fixture(t)
   store.update({ welcomeChannel: 'live', lastWelcome: 9 })
-  const handle = interactionHandler(store, clubId)
+  const { interaction: handle } = clubHandlers(store, clubId)
   const send = async (command, { target, number, button, channelId = channel.id } = {}) => {
     let response
     await handle({

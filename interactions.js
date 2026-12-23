@@ -7,8 +7,8 @@ import {
   SlashCommandBuilder,
 } from 'discord.js'
 import { templates, welcomes } from './content.js'
-import { colorMenu, colorSamples, paintRole, setColor } from './colors.js'
-import { editor, postKind, preview, publish } from './posts.js'
+import { colorMenu, colorSamples, onColorReaction, paintRole, setColor } from './colors.js'
+import { editor, installPicker, postKind, preview, publish } from './posts.js'
 import { pickWelcome, welcomeCard } from './welcome.js'
 import { explain, logError, UserError } from './errors.js'
 import { installGuide, requireTestRoom, runSample } from './testing.js'
@@ -27,7 +27,7 @@ const club = new SlashCommandBuilder()
   .setDefaultMemberPermissions(P.ManageGuild)
 for (const [kind, description] of [
   ['rules', 'Write or update the rules'],
-  ['roles', 'Write or update the name color picker'],
+  ['roles', 'Write or update the name color reaction picker'],
   ['announce', 'Draft an announcement'],
 ]) {
   club.addSubcommand((cmd) =>
@@ -96,10 +96,10 @@ function destination(interaction, channelId, kind) {
   if (!channel.permissionsFor(member).has(send))
     throw new UserError('You need post access in that channel.')
   const required = [...send, P.EmbedLinks, P.ReadMessageHistory]
-  if (kind === 'welcome' || kind === 'test') required.push(P.AddReactions)
+  if (['welcome', 'test', 'roles'].includes(kind)) required.push(P.AddReactions)
   if (!channel.permissionsFor(guild.members.me).has(required)) {
     throw new UserError(
-      'Check my View Channel, Send Messages, Embed Links and Read Message History permissions. Welcomes also need Add Reactions.',
+      'Check my View Channel, Send Messages, Embed Links and Read Message History permissions. Welcomes, tests and color pickers also need Add Reactions.',
     )
   }
   if (kind === 'roles' && !member.permissions.has(P.ManageRoles)) {
@@ -239,16 +239,16 @@ async function handle(i, store, queue, clubId) {
   }
 }
 
-export function interactionHandler(store, clubId) {
-  // A second click must see the first role change or post ID, even across
-  // concurrent interactions. Acknowledge before waiting for Discord REST.
+export function clubHandlers(store, clubId) {
+  // Reactions and menu picks must see the previous role change or post ID.
+  // Acknowledge interactions before waiting for Discord REST.
   let tail = Promise.resolve()
   function queue(task) {
     const result = tail.then(task)
     tail = result.catch(() => {})
     return result
   }
-  return async (i) => {
+  async function interaction(i) {
     try {
       await handle(i, store, queue, clubId)
     } catch (error) {
@@ -263,4 +263,14 @@ export function interactionHandler(store, clubId) {
       }
     }
   }
+
+  function reactionAdd(reaction, user) {
+    return queue(() => onColorReaction(reaction, user, store, clubId)).catch((error) =>
+      logError('Color reaction failed', error),
+    )
+  }
+  function setupPicker(guild, channelId) {
+    if (guild.id === clubId) return queue(() => installPicker(guild, channelId, store))
+  }
+  return { interaction, reactionAdd, setupPicker }
 }

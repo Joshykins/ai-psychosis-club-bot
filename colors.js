@@ -1,18 +1,20 @@
 import { ActionRowBuilder, PermissionFlagsBits, StringSelectMenuBuilder } from 'discord.js'
-import { palette } from './content.js'
-import { UserError } from './errors.js'
+import { colorChoices, palette } from './content.js'
+import { logError, UserError } from './errors.js'
 
 export function colorMenu(disabled = false) {
   const select = new StringSelectMenuBuilder()
     .setCustomId('color')
     .setPlaceholder('Choose a name color')
     .setDisabled(disabled)
-    .addOptions(...palette.map(({ key, name, emoji }) => ({ label: name, value: key, emoji })), {
-      label: 'Reset',
-      value: 'reset',
-      emoji: '↩️',
-      description: 'Remove my club color',
-    })
+    .addOptions(
+      colorChoices.map(({ key, name, emoji, description }) => ({
+        label: name,
+        value: key,
+        emoji,
+        description,
+      })),
+    )
   return new ActionRowBuilder().addComponents(select)
 }
 
@@ -59,6 +61,38 @@ export async function ensurePalette(guild, store) {
       reason: 'AI Psychosis Club name colors',
     })
     store.update({ roles: { ...store.data.roles, [entry.key]: role.id } })
+  }
+}
+
+export async function onColorReaction(reaction, user, store, clubId) {
+  const { message, emoji } = reaction
+  const { guild, channelId, id } = message
+  // A saved message ID is sufficient even for an uncached post after a restart.
+  if (
+    user.bot ||
+    user.partial ||
+    emoji.id ||
+    !emoji.name ||
+    guild?.id !== clubId ||
+    channelId === store.data.testRoom?.channelId ||
+    store.data.posts['roles:' + channelId]?.id !== id
+  ) {
+    return
+  }
+
+  // Discord can omit the emoji presentation selector (e.g. the monitor).
+  const normalize = (name) => name.replaceAll('\uFE0F', '')
+  const choice = colorChoices.find((entry) => normalize(entry.emoji) === normalize(emoji.name))
+  if (!choice) return
+
+  try {
+    await setColor(guild, user.id, choice.key, store)
+  } finally {
+    // Leave the bot's reaction in place. Clear this member's tap even on a
+    // failed role change so they can retry without first toggling it off.
+    await reaction.users
+      .remove(user.id)
+      .catch((error) => logError('Reaction cleanup failed', error))
   }
 }
 

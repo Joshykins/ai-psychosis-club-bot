@@ -24,6 +24,14 @@ pnpm test
 3. Open the **Waiting for installation** link in the worker logs. Authorize it for your test server. It requests View Channel, Send Messages, Embed Links, Read Message History, Add Reactions and Manage Roles. No Administrator access is needed. Look for **Club commands registered** in the logs.
 4. Review channel permissions and the [role order](https://docs.discord.com/developers/topics/permissions). Keep HalluciNate above the color roles and below staff. A member’s highest colored role determines their visible name color.
 
+## Set up the reaction picker
+
+Give HalluciNate **Manage Messages** in `#color-picker` so it can remove a member’s reaction after each pick. It also needs View Channel, Send Messages, Embed Links, Read Message History and Add Reactions there. You can keep the channel read-only for members.
+
+Run `/club roles channel:#color-picker` as a manager, review the embed and publish it. HalluciNate adds one reaction per color plus ↩️ for reset. Tap a reaction to change your name color. The bot removes just your tap and leaves its own reactions available. Removing a reaction yourself never changes your roles. The dropdown and `/color` work with the same palette.
+
+For an unattended first install, set the optional `DISCORD_COLOR_CHANNEL_ID` to a text channel ID in the configured server. On startup HalluciNate publishes the default picker only if there is no saved roles post for that channel. Restarts leave edits and deletions alone. Republish with `/club roles` to repair missing reactions or a deleted post. The bot uses the standard Guild Message Reactions intent and stores no reaction history.
+
 ## Try a welcome without a new member
 
 Create a private text channel such as `#bot-test`. Give the bot access to that channel and run `/club test channel:#bot-test` as a server manager. It posts a reusable command guide. Run `/club test` from anywhere to find it again.
@@ -39,7 +47,7 @@ Server managers control posts. The editor opens a private preview after you subm
 | Command | Result |
 | --- | --- |
 | `/club rules` | Review the proposed house rules, edit the wording and publish in the current or selected channel. |
-| `/club roles` | Publish the interactive picker. Publishing creates eight cosmetic roles with no permissions. Requires Manage Roles too. |
+| `/club roles` | Publish or repair the reaction picker. Publishing creates eight cosmetic roles with no permissions. Requires Manage Roles too. |
 | `/club announce` | Write a new announcement. Each published announcement gets its own message. |
 | `/club welcome` | See a private sample with your avatar and check where welcomes go. |
 | `/club welcome channel:#welcome` | Enable automatic welcomes in that channel. Each human join gets a rotating joke, a wave and two reactions. |

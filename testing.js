@@ -38,7 +38,7 @@ export function testGuide() {
           {
             name: 'Live commands · use outside this room',
             value:
-              '**/club welcome** previews or sets the join channel. **/club pause** stops welcomes. **/club paint** changes a role color. **/color** lets members choose or reset theirs.',
+              '**/club roles channel:#color-picker** publishes the picker. Reactions clear automatically. Tap ↩️ to reset. **/color** opens the menu. **/club paint** changes a role color. **/club welcome** sets the join channel and **/club pause** stops welcomes.',
           },
           { name: 'Find this guide', value: '**/club test** links back here.' },
         ],

@@ -8,10 +8,11 @@ import {
   ModalSubmitInteraction,
   ButtonInteraction,
   MessageFlags,
+  Partials,
 } from 'discord.js'
 import { ensurePalette, setColor } from '../colors.js'
 import { palette, templates } from '../content.js'
-import { interactionHandler } from '../interactions.js'
+import { clubHandlers } from '../interactions.js'
 
 const clubId = '100000000000000000'
 
@@ -65,7 +66,7 @@ test('Discord command → form → private preview → edited preview → public
       Object.assign(this.data, changes)
     },
   }
-  const handle = interactionHandler(store, clubId)
+  const { interaction: handle } = clubHandlers(store, clubId)
   const command = () =>
     new ChatInputCommandInteraction(client, {
       ...base,
@@ -112,7 +113,7 @@ test('Discord command → form → private preview → edited preview → public
 })
 
 test('Discord sends permissionless role creation and single-role PUT and DELETE requests', async (t) => {
-  const client = new Client({ intents: [] })
+  const client = new Client({ intents: [], partials: [Partials.Message, Partials.Reaction] })
   t.after(() => client.destroy())
   const bot = { id: '100000000000000001', username: 'HalluciNate', bot: true }
   const user = { id: '100000000000000002', username: 'Member' }
@@ -127,10 +128,11 @@ test('Discord sends permissionless role creation and single-role PUT and DELETE 
       colors: { primary_color: 0 },
     },
   ]
+  const channelId = '100000000000000004'
   const guild = new Guild(client, {
     id: clubId,
     roles,
-    channels: [],
+    channels: [{ id: channelId, type: 0, guild_id: clubId, permission_overwrites: [] }],
     members: [{ user: bot, roles: [roles[1].id] }],
   })
   client.guilds.cache.set(clubId, guild)
@@ -170,5 +172,29 @@ test('Discord sends permissionless role creation and single-role PUT and DELETE 
   assert.deepEqual(changes, [
     ['add', memberPath + '/roles/' + store.data.roles.green],
     ['remove', memberPath + '/roles/' + store.data.roles.red],
+  ])
+
+  // A cold gateway cache has no message or prior user. Exercise discord.js's
+  // actual partial reaction and its member-specific DELETE endpoint.
+  changes.length = 0
+  const messageId = '100000000000000005'
+  store.update({ posts: { ['roles:' + channelId]: { id: messageId } } })
+  const { reaction, user: actor } = client.actions.MessageReactionAdd.handle({
+    guild_id: clubId,
+    channel_id: channelId,
+    message_id: messageId,
+    user_id: user.id,
+    member: { user, roles: [store.data.roles.red] },
+    emoji: { id: null, name: '🖥' },
+  })
+  assert.equal(reaction.message.partial, true)
+  await clubHandlers(store, clubId).reactionAdd(reaction, actor)
+  assert.deepEqual(changes, [
+    ['add', memberPath + '/roles/' + store.data.roles.blue],
+    ['remove', memberPath + '/roles/' + store.data.roles.red],
+    [
+      'remove',
+      `/channels/${channelId}/messages/${messageId}/reactions/${encodeURIComponent('🖥')}/${user.id}`,
+    ],
   ])
 })
