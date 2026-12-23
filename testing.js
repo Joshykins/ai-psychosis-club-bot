@@ -33,7 +33,7 @@ export function testGuide() {
           {
             name: 'Write your own test',
             value:
-              '**/club rules** and **/club announce** open the editor. **/club roles** previews the dropdown. Use **Send test** to try your draft here. The test picker keeps real roles untouched.',
+              '**/club rules** and **/club announce** open the editor. **/club roles** previews the color embed and dropdown. Use **Send test** to try your draft here. The test picker keeps real roles untouched.',
           },
           {
             name: 'Live commands · use outside this room',

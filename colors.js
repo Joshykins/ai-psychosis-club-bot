@@ -5,9 +5,25 @@ import { UserError } from './errors.js'
 
 const missing = 'The palette needs setting up. Ask a server manager to publish **/club roles**.'
 
+function colorName(key) {
+  return key[0].toUpperCase() + key.slice(1)
+}
+
 function optionLabel({ key, name }) {
   if (key === 'reset') return name
-  return `${key[0].toUpperCase() + key.slice(1)} · ${name}`
+  return `${colorName(key)} · ${name}`
+}
+
+export function colorLegend(ids) {
+  return colorChoices
+    .map((entry) => {
+      if (entry.key === 'reset') return `${entry.emoji}  **${entry.name}**`
+      // Before the first publish, previews have no Discord role IDs yet.
+      const id = ids?.[entry.key]
+      const role = id ? `<@&${id}>` : colorRoleName(entry)
+      return `**${colorName(entry.key)}** · ${role}`
+    })
+    .join('\n')
 }
 
 export function colorMenu(ids, disabled = false) {

@@ -29,7 +29,14 @@ export const templates = {
       '**4. Give people room to log off.**\nIf someone’s having a rough time, take them seriously. Don’t egg them on. Flag it for a mod.',
     ].join('\n\n'),
   },
-  roles: { label: 'Roles' },
+  roles: {
+    label: 'Roles',
+    color: 0x48e9c1,
+    title: 'What color is your name today?',
+    description:
+      'You get a random color when you join. Use the dropdown below to change it or choose **Reset** to remove it.',
+    fieldName: 'Name colors',
+  },
   announce: {
     label: 'Announcement',
     color: 0x72cfff,

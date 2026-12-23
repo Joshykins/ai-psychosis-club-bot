@@ -27,7 +27,7 @@ const club = new SlashCommandBuilder()
   .setDefaultMemberPermissions(P.ManageGuild)
 for (const [kind, description] of [
   ['rules', 'Write or update the rules'],
-  ['roles', 'Publish or refresh the name color dropdown'],
+  ['roles', 'Publish or refresh the name color embed and dropdown'],
   ['announce', 'Draft an announcement'],
 ]) {
   club.addSubcommand((cmd) =>
@@ -95,8 +95,7 @@ function destination(interaction, channelId, kind) {
   const send = [P.ViewChannel, P.SendMessages]
   if (!channel.permissionsFor(member).has(send))
     throw new UserError('You need post access in that channel.')
-  const required = [...send, P.ReadMessageHistory]
-  if (kind !== 'roles') required.push(P.EmbedLinks)
+  const required = [...send, P.EmbedLinks, P.ReadMessageHistory]
   if (kind === 'welcome' || kind === 'test') required.push(P.AddReactions)
   if (!channel.permissionsFor(guild.members.me).has(required)) {
     throw new UserError(
