@@ -34,7 +34,7 @@ export const templates = {
     color: 0x48e9c1,
     title: 'What color is your name today?',
     description:
-      'Pick one below. It comes with zero responsibilities and exactly as much power.\n\nChange your mind anytime with **/color**. Choose **Reset** to take it off.',
+      'Tap a reaction to change your name color. Your reaction disappears, but the color stays. Tap ↩️ to reset.',
   },
   announce: {
     label: 'Announcement',
@@ -53,4 +53,9 @@ export const palette = [
   { key: 'blue', name: 'Blue Screen', emoji: '🖥️', color: 0x689dff },
   { key: 'purple', name: 'Context Collapse', emoji: '🌀', color: 0xaf8bff },
   { key: 'pink', name: 'Imaginary Friend', emoji: '🦄', color: 0xff89cd },
+]
+
+export const colorChoices = [
+  ...palette,
+  { key: 'reset', name: 'Reset', emoji: '↩️', description: 'Remove my club color' },
 ]

@@ -4,24 +4,24 @@ import {
   Events,
   GatewayIntentBits,
   OAuth2Scopes,
+  Partials,
   PermissionFlagsBits as P,
 } from 'discord.js'
-import { commands, interactionHandler } from './interactions.js'
+import { commands, clubHandlers } from './interactions.js'
 import { onJoin } from './welcome.js'
 import { openStore } from './store.js'
 import { logError } from './errors.js'
 
 const clubId = process.env.DISCORD_GUILD_ID?.trim()
 const client = new Client({
-  intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers],
+  intents: [
+    GatewayIntentBits.Guilds,
+    GatewayIntentBits.GuildMembers,
+    GatewayIntentBits.GuildMessageReactions,
+  ],
+  partials: [Partials.Message, Partials.Reaction],
   allowedMentions: { parse: [] },
 })
-
-async function register(guild) {
-  if (guild.id !== clubId) return
-  await guild.commands.set(commands)
-  console.log('Club commands registered')
-}
 
 async function setIcons() {
   const app = await client.application.fetch()
@@ -46,10 +46,21 @@ async function start(token) {
     process.exitCode = 1
     return
   }
+  const handlers = clubHandlers(store, clubId)
+  function register(guild) {
+    if (guild.id !== clubId) return
+    guild.commands
+      .set(commands)
+      .then(() => console.log('Club commands registered'))
+      .catch((error) => logError('Command registration failed', error))
+    handlers
+      .setupPicker(guild, process.env.DISCORD_COLOR_CHANNEL_ID?.trim())
+      .catch((error) => logError('Color picker setup failed', error))
+  }
   client.once(Events.ClientReady, () => {
     console.log('Connected as', client.user.tag)
     const guild = client.guilds.cache.get(clubId)
-    if (guild) register(guild).catch((error) => logError('Command registration failed', error))
+    if (guild) register(guild)
     else
       console.log(
         'Waiting for installation',
@@ -69,13 +80,12 @@ async function start(token) {
       )
     setIcons().catch((error) => logError('Icon setup failed', error))
   })
-  client.on(Events.GuildCreate, (guild) => {
-    register(guild).catch((error) => logError('Command registration failed', error))
-  })
+  client.on(Events.GuildCreate, register)
   client.on(Events.GuildMemberAdd, (member) => {
     onJoin(member, store, clubId).catch((error) => logError('Welcome failed', error))
   })
-  client.on(Events.InteractionCreate, interactionHandler(store, clubId))
+  client.on(Events.InteractionCreate, handlers.interaction)
+  client.on(Events.MessageReactionAdd, handlers.reactionAdd)
   client.on(Events.Error, (error) => logError('Discord client error', error))
   client.on(Events.ShardError, (error) => logError('Discord connection error', error))
   for (const signal of ['SIGTERM', 'SIGINT']) process.once(signal, () => client.destroy())
