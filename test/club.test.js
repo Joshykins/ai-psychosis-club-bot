@@ -14,7 +14,7 @@ import { commands, interactionHandler } from '../interactions.js'
 const clubId = '100000000000000000'
 
 function fixture(t) {
-  const dir = mkdtempSync(join(tmpdir(), 'reroll-'))
+  const dir = mkdtempSync(join(tmpdir(), 'hallucinate-'))
   t.after(() => rmSync(dir, { force: true, recursive: true }))
   const store = openStore(dir)
   const roles = new Collection()
@@ -262,6 +262,7 @@ test('test room replays specific intros and buttons without touching live settin
   }
   assert.match(await send('intro'), /Set up/)
   await send('test', { target: channel })
+  assert.equal(sent[0].embeds[0].title, 'HalluciNate  ·  Test room')
   const buttons = sent[0].components[0].toJSON().components.map((c) => c.custom_id)
   assert.deepEqual(buttons, ['try:intro', 'try:rules', 'try:roles', 'try:announce'])
   assert.match(await send('test'), /Open the test guide/)
