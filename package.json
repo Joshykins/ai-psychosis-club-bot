@@ -1,0 +1,19 @@
+{
+  "name": "reroll",
+  "private": true,
+  "packageManager": "pnpm@10.14.0",
+  "type": "module",
+  "scripts": {
+    "start": "node --env-file-if-exists=.env index.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=22.9"
+  },
+  "dependencies": {
+    "discord.js": "^14.29.0"
+  },
+  "devDependencies": {
+    "sharp": "0.35.6"
+  }
+}

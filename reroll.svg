@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <title>Reroll · AI Psychosis Club</title>
+  <defs>
+    <linearGradient id="moon" x1="0" x2=".57" y1="1" y2=".05">
+      <stop stop-color="#ff76f7"/>
+      <stop offset=".52" stop-color="#ad80ff"/>
+      <stop offset="1" stop-color="#62e5ff"/>
+    </linearGradient>
+    <linearGradient id="orbit" href="#moon" x1="0" x2="1" y1=".62" y2=".38"/>
+    <path id="star" fill="white" d="M0 -100Q10 -10 90 0Q10 10 0 100Q-10 10 -90 0Q-10 -10 0 -100"/>
+  </defs>
+  <rect width="512" height="512" fill="#100b24"/>
+  <circle cx="256" cy="256" r="149" fill="url(#moon)"/>
+  <circle cx="320" cy="206" r="125" fill="#100b24"/>
+  <g transform="translate(256 272) rotate(-29)">
+    <path fill="#100b24" d="M-168 -36C-247 5 -97 26 0 26S247 5 168 -36C258 -13 233 58 0 58S-258 -13 -168 -36Z"/>
+    <path fill="url(#orbit)" d="M-168 -36C-260 18 -94 40 0 40S260 18 168 -36C275 -14 241 75 0 75S-275 -14 -168 -36Z"/>
+  </g>
+  <use href="#star" transform="translate(292 190) scale(.8)"/>
+  <use href="#star" transform="translate(369 119) scale(.36)"/>
+</svg>
