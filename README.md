@@ -1,8 +1,8 @@
-<img src="./reroll.png" width="96" alt="Reroll’s crescent and orbit">
+<img src="./avatar.png" width="96" alt="HalluciNate’s crescent and orbit">
 
-# Reroll
+# HalluciNate
 
-Reroll welcomes new members, runs the name color picker and publishes staff posts in AI Psychosis Club. Everything is operated from Discord. It ignores other servers, bot joins and ordinary chat.
+HalluciNate welcomes new members, runs the name color picker and publishes staff posts in AI Psychosis Club. Everything is operated from Discord. It ignores other servers, bot joins and ordinary chat.
 
 > Welcome, @you. You’re just in time. We asked it to center a div and it’s buying a domain.
 
@@ -19,10 +19,10 @@ pnpm test
 
 ## Connect your own test server
 
-1. Create a dedicated **Reroll** app in the [Discord Developer Portal](https://discord.com/developers/applications). On **Bot**, enable **Server Members Intent** and save. Leave the **Interactions Endpoint URL** blank. The worker uses the [Discord gateway](https://docs.discord.com/developers/events/gateway) and never requests Message Content.
+1. Create a dedicated **HalluciNate** app in the [Discord Developer Portal](https://discord.com/developers/applications). On **Bot**, enable **Server Members Intent** and save. Leave the **Interactions Endpoint URL** blank. The worker uses the [Discord gateway](https://docs.discord.com/developers/events/gateway) and never requests Message Content.
 2. Set `DISCORD_GUILD_ID` to your server ID and `DISCORD_BOT_TOKEN` to the dedicated bot token. Locally, use a gitignored `.env` file and run `pnpm start`. Use one running process per token. The bot registers its own commands in the selected server and fills in blank app and bot icons.
 3. Open the **Waiting for installation** link in the worker logs. Authorize it for your test server. It requests View Channel, Send Messages, Embed Links, Read Message History, Add Reactions and Manage Roles. No Administrator access is needed. Look for **Club commands registered** in the logs.
-4. Review channel permissions and the [role order](https://docs.discord.com/developers/topics/permissions). Keep Reroll above the color roles and below staff. A member’s highest colored role determines their visible name color.
+4. Review channel permissions and the [role order](https://docs.discord.com/developers/topics/permissions). Keep HalluciNate above the color roles and below staff. A member’s highest colored role determines their visible name color.
 
 ## Try a welcome without a new member
 
@@ -49,7 +49,7 @@ Server managers control posts. The editor opens a private preview after you subm
 
 Use **Apps → Edit club post** on a published message to revise it. Running rules or roles again in the same channel also reopens its last published text. A deleted rules or roles post is recreated on the next publish. If someone deleted a color role, republish the roles post to repair the picker.
 
-Reroll remembers the IDs of the roles it creates. Recoloring other roles never makes them available for self-assignment. Keep the palette roles free of server permissions and channel overrides. Changing their names or granting them permissions disables assignment until corrected.
+HalluciNate remembers the IDs of the roles it creates. Recoloring other roles never makes them available for self-assignment. Keep the palette roles free of server permissions and channel overrides. Changing their names or granting them permissions disables assignment until corrected.
 
 ## Run on Railway
 
@@ -61,4 +61,4 @@ The volume holds `/data/reroll/club.json` with role IDs, published rules and rol
 
 Edit [content.js](./content.js) for welcome lines, palette defaults and new-post templates. Keep palette keys and names stable after setup.
 
-The [avatar](./reroll.png) uses the club’s colors and orbit around a crescent moon. Edit [reroll.svg](./reroll.svg) and run `node scripts/icon.js` to regenerate the PNG.
+The [avatar](./avatar.png) uses the club’s colors and orbit around a crescent moon. Edit [avatar.svg](./avatar.svg) and run `node scripts/icon.js` to regenerate the PNG.

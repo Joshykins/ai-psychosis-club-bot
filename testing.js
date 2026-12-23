@@ -23,7 +23,7 @@ export function testGuide() {
     embeds: [
       {
         color: 0xa68aff,
-        title: 'Reroll  ·  Test room',
+        title: 'HalluciNate  ·  Test room',
         description: 'Try a sample below. Only people in this channel can see the results.',
         fields: [
           {

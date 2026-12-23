@@ -25,7 +25,7 @@ async function register(guild) {
 
 async function setIcons() {
   const app = await client.application.fetch()
-  const image = readFileSync(new URL('./reroll.png', import.meta.url))
+  const image = readFileSync(new URL('./avatar.png', import.meta.url))
   if (!client.user.avatar) await client.user.setAvatar(image)
   if (!app.icon) await app.edit({ icon: image })
 }
@@ -38,7 +38,7 @@ async function start(token) {
   store.update({}) // Verify write access before accepting commands.
   console.log(store.created ? 'Created club settings' : 'Loaded existing club settings')
   if (!token) {
-    console.log('Reroll is unconfigured. Set DISCORD_BOT_TOKEN on this worker to start it.')
+    console.log('HalluciNate is unconfigured. Set DISCORD_BOT_TOKEN on this worker to start it.')
     return
   }
   if (!/^\d{17,20}$/.test(clubId ?? '')) {

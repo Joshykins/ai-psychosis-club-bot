@@ -1,4 +1,4 @@
-# Contributing to Reroll
+# Contributing to HalluciNate
 
 Ideas, bug fixes and new welcome jokes are welcome. Anyone can submit a pull request.
 

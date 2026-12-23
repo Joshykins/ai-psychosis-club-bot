@@ -20,7 +20,7 @@ const clubId = '100000000000000000'
 test('Discord command → form → private preview → edited preview → public post', async (t) => {
   const client = new Client({ intents: [] })
   t.after(() => client.destroy())
-  const bot = { id: '100000000000000001', username: 'Reroll', bot: true }
+  const bot = { id: '100000000000000001', username: 'HalluciNate', bot: true }
   const owner = { id: '100000000000000002', username: 'Owner' }
   const channel = { id: '100000000000000003', type: 0, guild_id: clubId, permission_overwrites: [] }
   client.user = new ClientUser(client, bot)
@@ -114,14 +114,14 @@ test('Discord command → form → private preview → edited preview → public
 test('Discord sends permissionless role creation and single-role PUT and DELETE requests', async (t) => {
   const client = new Client({ intents: [] })
   t.after(() => client.destroy())
-  const bot = { id: '100000000000000001', username: 'Reroll', bot: true }
+  const bot = { id: '100000000000000001', username: 'HalluciNate', bot: true }
   const user = { id: '100000000000000002', username: 'Member' }
   client.user = new ClientUser(client, bot)
   const roles = [
     { id: clubId, name: '@everyone', permissions: '0', position: 0, colors: { primary_color: 0 } },
     {
       id: '100000000000000003',
-      name: 'Reroll',
+      name: 'HalluciNate',
       permissions: '268435456',
       position: 10,
       colors: { primary_color: 0 },
