@@ -1,5 +1,6 @@
+import { randomInt } from 'node:crypto'
 import { ActionRowBuilder, PermissionFlagsBits, StringSelectMenuBuilder } from 'discord.js'
-import { colorChoices, palette } from './content.js'
+import { colorChoices, colorRoleName, palette } from './content.js'
 import { logError, UserError } from './errors.js'
 
 export function colorMenu(disabled = false) {
@@ -29,7 +30,12 @@ export function colorSamples(ids) {
 function checkRole(guild, role, entry) {
   if (!role) throw new UserError(missing)
   const overrides = guild.channels.cache.some((c) => c.permissionOverwrites?.cache.has(role.id))
-  if (role.name !== entry.name || role.permissions.bitfield !== 0n || overrides || role.managed) {
+  if (
+    role.name !== colorRoleName(entry) ||
+    role.permissions.bitfield !== 0n ||
+    overrides ||
+    role.managed
+  ) {
     throw new UserError(
       `**${entry.name}** was repurposed. Ask a manager to check its name, permissions and channel overrides.`,
     )
@@ -53,7 +59,7 @@ export async function ensurePalette(guild, store) {
       continue
     }
     const role = await guild.roles.create({
-      name: entry.name,
+      name: colorRoleName(entry),
       colors: { primaryColor: entry.color },
       permissions: [],
       mentionable: false,
@@ -80,7 +86,7 @@ export async function onColorReaction(reaction, user, store, clubId) {
     return
   }
 
-  // Discord can omit the emoji presentation selector (e.g. the monitor).
+  // Discord can omit the emoji presentation selector (e.g. the reset arrow).
   const normalize = (name) => name.replaceAll('\uFE0F', '')
   const choice = colorChoices.find((entry) => normalize(entry.emoji) === normalize(emoji.name))
   if (!choice) return
@@ -94,6 +100,26 @@ export async function onColorReaction(reaction, user, store, clubId) {
       .remove(user.id)
       .catch((error) => logError('Reaction cleanup failed', error))
   }
+}
+
+export async function assignJoinColor(member, store) {
+  const ids = store.data.roles
+  if (!palette.every(({ key }) => ids[key])) return
+
+  // A picker interaction may have finished while the join waited in the queue.
+  const current = await member.guild.members.fetch({ user: member.id, force: true })
+  if (
+    current.user.bot ||
+    current.pending ||
+    palette.some(({ key }) => current.roles.cache.has(ids[key]))
+  )
+    return
+
+  const choice = palette[randomInt(palette.length)]
+  const roles = await member.guild.roles.fetch()
+  const role = roles.get(ids[choice.key])
+  checkRole(member.guild, role, choice)
+  await current.roles.add(role.id, 'Random club color on join')
 }
 
 export async function setColor(guild, userId, key, store) {

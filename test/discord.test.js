@@ -185,7 +185,7 @@ test('Discord sends permissionless role creation and single-role PUT and DELETE 
     message_id: messageId,
     user_id: user.id,
     member: { user, roles: [store.data.roles.red] },
-    emoji: { id: null, name: '🖥' },
+    emoji: { id: null, name: '🔄' },
   })
   assert.equal(reaction.message.partial, true)
   await clubHandlers(store, clubId).reactionAdd(reaction, actor)
@@ -194,7 +194,7 @@ test('Discord sends permissionless role creation and single-role PUT and DELETE 
     ['remove', memberPath + '/roles/' + store.data.roles.red],
     [
       'remove',
-      `/channels/${channelId}/messages/${messageId}/reactions/${encodeURIComponent('🖥')}/${user.id}`,
+      `/channels/${channelId}/messages/${messageId}/reactions/${encodeURIComponent('🔄')}/${user.id}`,
     ],
   ])
 })

@@ -45,15 +45,19 @@ export const templates = {
 }
 
 export const palette = [
-  { key: 'red', name: 'Merge Conflict', emoji: '💥', color: 0xff666e },
-  { key: 'orange', name: 'GPU Exhaust', emoji: '🔥', color: 0xff9b52 },
-  { key: 'yellow', name: 'Rubber Duck', emoji: '🐥', color: 0xffd761 },
-  { key: 'green', name: 'Tests Passed', emoji: '✅', color: 0x6ee795 },
-  { key: 'cyan', name: 'Coolant Leak', emoji: '🧊', color: 0x55e3ef },
-  { key: 'blue', name: 'Blue Screen', emoji: '🖥️', color: 0x689dff },
-  { key: 'purple', name: 'Context Collapse', emoji: '🌀', color: 0xaf8bff },
-  { key: 'pink', name: 'Imaginary Friend', emoji: '🦄', color: 0xff89cd },
+  { key: 'red', name: 'Refused', emoji: '🚫', color: 0xff666e },
+  { key: 'orange', name: 'Game Changer', emoji: '🚀', color: 0xff9b52 },
+  { key: 'yellow', name: 'Absolutely!', emoji: '💡', color: 0xffd761 },
+  { key: 'green', name: 'Noted', emoji: '✅', color: 0x6ee795 },
+  { key: 'cyan', name: 'As an AI', emoji: '🤖', color: 0x55e3ef },
+  { key: 'blue', name: 'Regenerate', emoji: '🔄', color: 0x689dff },
+  { key: 'purple', name: 'Thinking…', emoji: '🧠', color: 0xaf8bff },
+  { key: 'pink', name: 'Certainly!', emoji: '✨', color: 0xff89cd },
 ]
+
+export function colorRoleName({ emoji, name }) {
+  return `${emoji} ${name}`
+}
 
 export const colorChoices = [
   ...palette,

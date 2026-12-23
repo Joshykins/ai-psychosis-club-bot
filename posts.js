@@ -10,7 +10,7 @@ import {
   TextInputStyle,
   RESTJSONErrorCodes,
 } from 'discord.js'
-import { colorChoices, templates } from './content.js'
+import { colorChoices, colorRoleName, templates } from './content.js'
 import { colorMenu, ensurePalette } from './colors.js'
 import { UserError } from './errors.js'
 
@@ -55,10 +55,11 @@ function card(kind, { title, description }, preview = false, ids) {
     throw new UserError('Fill in both the title and body.')
   const embed = { title, description, color: templates[kind].color, footer: { text: footer(kind) } }
   if (kind === 'roles') {
-    const samples = colorChoices.map(({ key, emoji, name }) => {
-      if (key === 'reset') return `${emoji}  **${name}**`
-      const role = ids?.[key] ? `<@&${ids[key]}>` : name
-      return `${emoji}  **${key[0].toUpperCase() + key.slice(1)}** · ${role}`
+    const samples = colorChoices.map((entry) => {
+      const { key } = entry
+      if (key === 'reset') return `${entry.emoji}  **${entry.name}**`
+      const role = ids?.[key] ? `<@&${ids[key]}>` : colorRoleName(entry)
+      return `**${key[0].toUpperCase() + key.slice(1)}** · ${role}`
     })
     embed.fields = [{ name: 'Pick a reaction', value: samples.join('\n') }]
   }
