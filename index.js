@@ -81,6 +81,11 @@ async function start(token) {
     setIcons().catch((error) => logError('Icon setup failed', error))
   })
   client.on(Events.GuildCreate, register)
+  client.on(Events.GuildMemberAdd, handlers.joinColor)
+  client.on(Events.GuildMemberUpdate, (before, after) => {
+    // Assign only after Discord's membership screening, never on a normal role change.
+    if (before.pending && after.pending === false) handlers.joinColor(after)
+  })
   client.on(Events.GuildMemberAdd, (member) => {
     onJoin(member, store, clubId).catch((error) => logError('Welcome failed', error))
   })

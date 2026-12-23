@@ -7,7 +7,14 @@ import {
   SlashCommandBuilder,
 } from 'discord.js'
 import { templates, welcomes } from './content.js'
-import { colorMenu, colorSamples, onColorReaction, paintRole, setColor } from './colors.js'
+import {
+  assignJoinColor,
+  colorMenu,
+  colorSamples,
+  onColorReaction,
+  paintRole,
+  setColor,
+} from './colors.js'
 import { editor, installPicker, postKind, preview, publish } from './posts.js'
 import { pickWelcome, welcomeCard } from './welcome.js'
 import { explain, logError, UserError } from './errors.js'
@@ -272,5 +279,11 @@ export function clubHandlers(store, clubId) {
   function setupPicker(guild, channelId) {
     if (guild.id === clubId) return queue(() => installPicker(guild, channelId, store))
   }
-  return { interaction, reactionAdd, setupPicker }
+  function joinColor(member) {
+    if (member.guild.id !== clubId || member.user.bot || member.pending) return
+    return queue(() => assignJoinColor(member, store)).catch((error) =>
+      logError('Join color failed', error),
+    )
+  }
+  return { interaction, reactionAdd, setupPicker, joinColor }
 }

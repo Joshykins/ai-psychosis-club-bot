@@ -4,8 +4,8 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Collection, PermissionFlagsBits as P, RESTJSONErrorCodes } from 'discord.js'
-import { palette, templates, welcomes } from '../content.js'
-import { ensurePalette, onColorReaction, paintRole, setColor } from '../colors.js'
+import { colorRoleName, palette, templates, welcomes } from '../content.js'
+import { assignJoinColor, ensurePalette, onColorReaction, paintRole, setColor } from '../colors.js'
 import { onJoin, pickWelcome } from '../welcome.js'
 import { postKind, preview, publish } from '../posts.js'
 import { openStore } from '../store.js'
@@ -91,9 +91,75 @@ test('welcomes use the avatar, three distinct reactions and never repeat after r
   }
 })
 
+test('a human join gets one random cosmetic role even with welcomes paused', async (t) => {
+  const { member, guild, store, roles, held, sent, dir } = fixture(t)
+  const { joinColor } = clubHandlers(store, clubId)
+  await joinColor(member)
+  assert.equal(roles.size, 0)
+  await ensurePalette(guild, store)
+  assert.deepEqual(
+    [...roles.values()].map((role) => role.name),
+    [
+      '🚫 Refused',
+      '🚀 Game Changer',
+      '💡 Absolutely!',
+      '✅ Noted',
+      '🤖 As an AI',
+      '🔄 Regenerate',
+      '🧠 Thinking…',
+      '✨ Certainly!',
+    ],
+  )
+  held.set('staff', { colors: { primaryColor: 0 } })
+  await joinColor({ ...member, user: { bot: true } })
+  await joinColor({ ...member, guild: { ...guild, id: 'other' } })
+  await joinColor({ ...member, pending: true })
+  assert.deepEqual([...held.keys()], ['staff'])
+  await Promise.all([joinColor(member), joinColor(member)])
+  assert.equal(held.size, 2)
+  assert.ok(Object.values(store.data.roles).includes([...held.keys()][1]))
+  assert.equal(sent.length, 0)
+  await setColor(guild, member.id, 'pink', store)
+  await joinColor(member)
+  assert.deepEqual([...held.keys()], ['staff', store.data.roles.pink])
+  await setColor(guild, member.id, 'reset', store)
+  await clubHandlers(openStore(dir), clubId).setupPicker(guild)
+  assert.deepEqual([...held.keys()], ['staff'])
+})
+
+test('join colors recheck membership and never assign a repurposed role', async (t) => {
+  const { member, guild, store, roles, held } = fixture(t)
+  await ensurePalette(guild, store)
+  for (const role of roles.values()) role.permissions.bitfield = P.Administrator
+  await assert.rejects(assignJoinColor(member, store), /repurposed/)
+  guild.members.fetch = async () => ({ ...member, pending: true })
+  await assignJoinColor(member, store)
+  assert.equal(held.size, 0)
+})
+
+test('a manual pick wins on either side of a queued join', async (t) => {
+  const { member, guild, channel, store, held } = fixture(t)
+  const { joinColor, reactionAdd, setupPicker } = clubHandlers(store, clubId)
+  await setupPicker(guild, channel.id)
+  const pick = () =>
+    reactionAdd(
+      {
+        message: { guild, channelId: channel.id, id: '1' },
+        emoji: { name: '🚀' },
+        users: { remove: async () => {} },
+      },
+      { id: member.id },
+    )
+  await Promise.all([joinColor(member), pick()])
+  assert.deepEqual([...held.keys()], [store.data.roles.orange])
+  held.clear()
+  await Promise.all([pick(), joinColor(member)])
+  assert.deepEqual([...held.keys()], [store.data.roles.orange])
+})
+
 test('publishing roles provisions once, survives restart and repairs deleted roles by ID', async (t) => {
   const { dir, guild, store, channel, sent, roles } = fixture(t)
-  roles.set('admin', { name: palette[0].name })
+  roles.set('admin', { name: colorRoleName(palette[0]) })
   const draft = preview('roles:123:', templates.roles)
   assert.equal(draft.components[0].toJSON().components[0].disabled, true)
   assert.equal(roles.size, 1)
@@ -125,9 +191,10 @@ test('first install seeds the legend once, and rapid picks and reset clear only 
   assert.equal(sent.length, 1)
   assert.deepEqual(sent[0].allowedMentions.parse, [])
   assert.deepEqual(reactions, [...palette.map((entry) => entry.emoji), '↩️'])
+  const select = sent[0].components[0].toJSON().components[0]
   const rows = sent[0].embeds[0].fields[0].value.split('\n')
   for (const [i, { key, emoji }] of palette.entries()) {
-    assert.ok(rows[i].startsWith(emoji))
+    assert.equal(select.options[i].emoji.name, emoji)
     assert.ok(rows[i].includes(`<@&${store.data.roles[key]}>`))
   }
   assert.match(rows.at(-1), /↩️.*Reset/)
@@ -144,13 +211,13 @@ test('first install seeds the legend once, and rapid picks and reset clear only 
       { id: 'person' },
     )
   held.set('team', { colors: { primaryColor: 0 } })
-  await Promise.all([tap('🔥'), tap('🖥')])
+  await Promise.all([tap('🚀'), tap('🔄')])
   assert.deepEqual([...held.keys()], ['team', store.data.roles.blue])
   await tap('↩')
   assert.deepEqual([...held.keys()], ['team'])
   assert.deepEqual(removed, [
-    ['🔥', 'person'],
-    ['🖥', 'person'],
+    ['🚀', 'person'],
+    ['🔄', 'person'],
     ['↩', 'person'],
   ])
 })
@@ -162,12 +229,12 @@ test('only recognized taps on a saved live picker can change roles or remove rea
   const removed = []
   const reaction = {
     message: { id: '1', guild, channelId: channel.id },
-    emoji: { name: '🔥' },
+    emoji: { name: '🚀' },
     users: { remove: async (id) => removed.push(id) },
   }
   const user = { id: 'person' }
   await reactionAdd(reaction, { ...user, bot: true })
-  await reactionAdd({ ...reaction, emoji: { name: '🔥', id: 'custom' } }, user)
+  await reactionAdd({ ...reaction, emoji: { name: '🚀', id: 'custom' } }, user)
   await reactionAdd({ ...reaction, emoji: { name: '🎲' } }, user)
   for (const change of [{ id: 'old' }, { channelId: 'other' }, { guild: { id: 'else' } }]) {
     await reactionAdd({ ...reaction, message: { ...reaction.message, ...change } }, user)

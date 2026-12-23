@@ -30,6 +30,10 @@ Give HalluciNate **Manage Messages** in `#color-picker` so it can remove a membe
 
 Run `/club roles channel:#color-picker` as a manager, review the embed and publish it. HalluciNate adds one reaction per color plus ↩️ for reset. Tap a reaction to change your name color. The bot removes just your tap and leaves its own reactions available. Removing a reaction yourself never changes your roles. The dropdown and `/color` work with the same palette.
 
+Once the palette exists, new human members get one random color after any membership screening. This works even when welcomes are paused. A member who already has a palette role keeps it. Reset leaves the member without a club color until they pick again or rejoin. Restarting the worker never reshuffles the server.
+
+If you run an older picker, rename its eight existing roles in place to match the emoji and name in [content.js](./content.js). Keep the original role IDs. Remove the old bot reactions and republish with `/club roles` to update the legend, menu and reactions. The worker refuses to assign a role with an unexpected name.
+
 For an unattended first install, set the optional `DISCORD_COLOR_CHANNEL_ID` to a text channel ID in the configured server. On startup HalluciNate publishes the default picker only if there is no saved roles post for that channel. Restarts leave edits and deletions alone. Republish with `/club roles` to repair missing reactions or a deleted post. The bot uses the standard Guild Message Reactions intent and stores no reaction history.
 
 ## Try a welcome without a new member
