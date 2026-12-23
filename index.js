@@ -4,7 +4,6 @@ import {
   Events,
   GatewayIntentBits,
   OAuth2Scopes,
-  Partials,
   PermissionFlagsBits as P,
 } from 'discord.js'
 import { commands, clubHandlers } from './interactions.js'
@@ -14,12 +13,7 @@ import { logError } from './errors.js'
 
 const clubId = process.env.DISCORD_GUILD_ID?.trim()
 const client = new Client({
-  intents: [
-    GatewayIntentBits.Guilds,
-    GatewayIntentBits.GuildMembers,
-    GatewayIntentBits.GuildMessageReactions,
-  ],
-  partials: [Partials.Message, Partials.Reaction],
+  intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers],
   allowedMentions: { parse: [] },
 })
 
@@ -90,7 +84,6 @@ async function start(token) {
     onJoin(member, store, clubId).catch((error) => logError('Welcome failed', error))
   })
   client.on(Events.InteractionCreate, handlers.interaction)
-  client.on(Events.MessageReactionAdd, handlers.reactionAdd)
   client.on(Events.Error, (error) => logError('Discord client error', error))
   client.on(Events.ShardError, (error) => logError('Discord connection error', error))
   for (const signal of ['SIGTERM', 'SIGINT']) process.once(signal, () => client.destroy())

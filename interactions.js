@@ -7,14 +7,7 @@ import {
   SlashCommandBuilder,
 } from 'discord.js'
 import { templates, welcomes } from './content.js'
-import {
-  assignJoinColor,
-  colorMenu,
-  colorSamples,
-  onColorReaction,
-  paintRole,
-  setColor,
-} from './colors.js'
+import { assignJoinColor, colorMenu, paintRole, setColor } from './colors.js'
 import { editor, installPicker, postKind, preview, publish } from './posts.js'
 import { pickWelcome, welcomeCard } from './welcome.js'
 import { explain, logError, UserError } from './errors.js'
@@ -34,7 +27,7 @@ const club = new SlashCommandBuilder()
   .setDefaultMemberPermissions(P.ManageGuild)
 for (const [kind, description] of [
   ['rules', 'Write or update the rules'],
-  ['roles', 'Write or update the name color reaction picker'],
+  ['roles', 'Publish or refresh the name color dropdown'],
   ['announce', 'Draft an announcement'],
 ]) {
   club.addSubcommand((cmd) =>
@@ -102,11 +95,12 @@ function destination(interaction, channelId, kind) {
   const send = [P.ViewChannel, P.SendMessages]
   if (!channel.permissionsFor(member).has(send))
     throw new UserError('You need post access in that channel.')
-  const required = [...send, P.EmbedLinks, P.ReadMessageHistory]
-  if (['welcome', 'test', 'roles'].includes(kind)) required.push(P.AddReactions)
+  const required = [...send, P.ReadMessageHistory]
+  if (kind !== 'roles') required.push(P.EmbedLinks)
+  if (kind === 'welcome' || kind === 'test') required.push(P.AddReactions)
   if (!channel.permissionsFor(guild.members.me).has(required)) {
     throw new UserError(
-      'Check my View Channel, Send Messages, Embed Links and Read Message History permissions. Welcomes, tests and color pickers also need Add Reactions.',
+      'Check View Channel, Send Messages and Read Message History. Cards also need Embed Links. Welcomes and test guides need Add Reactions.',
     )
   }
   if (kind === 'roles' && !member.permissions.has(P.ManageRoles)) {
@@ -116,12 +110,20 @@ function destination(interaction, channelId, kind) {
 }
 
 function handleStaffCommand(i, store) {
+  function openPost(kind, channelId, messageId, draft) {
+    const target = `${kind}:${channelId}:${messageId}`
+    if (kind === 'roles') {
+      const test = channelId === store.data.testRoom?.channelId
+      return i.reply({ ...ephemeral, ...preview(target, undefined, store.data.roles, test) })
+    }
+    return i.showModal(editor(target, draft))
+  }
   if (i.isMessageContextMenuCommand()) {
     const message = i.targetMessage
     const kind = postKind(message, i.client.user.id)
     if (!kind) throw new UserError('Choose a rules, roles or announcement post by me.')
     destination(i, message.channelId, kind)
-    return i.showModal(editor(`${kind}:${message.channelId}:${message.id}`, message.embeds[0]))
+    return openPost(kind, message.channelId, message.id, message.embeds[0])
   }
   const kind = i.options.getSubcommand()
   const channelId = i.options.getChannel('channel')?.id
@@ -148,7 +150,7 @@ function handleStaffCommand(i, store) {
   }
   const channel = destination(i, channelId ?? i.channelId, kind)
   const saved = channel.id === testId ? undefined : store.data.posts[kind + ':' + channel.id]
-  return i.showModal(editor(`${kind}:${channel.id}:${saved?.id ?? ''}`, saved ?? templates[kind]))
+  return openPost(kind, channel.id, saved?.id ?? '', saved ?? templates[kind])
 }
 
 async function handle(i, store, queue, clubId) {
@@ -162,15 +164,14 @@ async function handle(i, store, queue, clubId) {
   if (i.isChatInputCommand() && i.commandName === 'color') {
     return i.reply({
       ...ephemeral,
-      content: 'One name color at a time. No dress code.\n' + colorSamples(store.data.roles),
       allowedMentions: { parse: [] },
-      components: [colorMenu()],
+      components: [colorMenu(store.data.roles)],
     })
   }
   if (i.isStringSelectMenu() && i.customId === 'color') {
     await i.deferReply(ephemeral)
-    const content = await queue(() => setColor(i.guild, i.user.id, i.values[0], store))
-    return i.editReply({ content })
+    const confirmation = await queue(() => setColor(i.guild, i.user.id, i.values[0], store))
+    return i.editReply(confirmation)
   }
 
   // Role/command overrides in Discord can change who sees a command. Check
@@ -247,7 +248,7 @@ async function handle(i, store, queue, clubId) {
 }
 
 export function clubHandlers(store, clubId) {
-  // Reactions and menu picks must see the previous role change or post ID.
+  // Join assignments and menu picks must see the previous role change.
   // Acknowledge interactions before waiting for Discord REST.
   let tail = Promise.resolve()
   function queue(task) {
@@ -271,11 +272,6 @@ export function clubHandlers(store, clubId) {
     }
   }
 
-  function reactionAdd(reaction, user) {
-    return queue(() => onColorReaction(reaction, user, store, clubId)).catch((error) =>
-      logError('Color reaction failed', error),
-    )
-  }
   function setupPicker(guild, channelId) {
     if (guild.id === clubId) return queue(() => installPicker(guild, channelId, store))
   }
@@ -285,5 +281,5 @@ export function clubHandlers(store, clubId) {
       logError('Join color failed', error),
     )
   }
-  return { interaction, reactionAdd, setupPicker, joinColor }
+  return { interaction, setupPicker, joinColor }
 }

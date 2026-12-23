@@ -1,30 +1,30 @@
 import { randomInt } from 'node:crypto'
 import { ActionRowBuilder, PermissionFlagsBits, StringSelectMenuBuilder } from 'discord.js'
 import { colorChoices, colorRoleName, palette } from './content.js'
-import { logError, UserError } from './errors.js'
+import { UserError } from './errors.js'
 
-export function colorMenu(disabled = false) {
+const missing = 'The palette needs setting up. Ask a server manager to publish **/club roles**.'
+
+function optionLabel({ key, name }) {
+  if (key === 'reset') return name
+  return `${key[0].toUpperCase() + key.slice(1)} · ${name}`
+}
+
+export function colorMenu(ids, disabled = false) {
+  if (!disabled && !palette.every(({ key }) => ids?.[key])) throw new UserError(missing)
   const select = new StringSelectMenuBuilder()
     .setCustomId('color')
     .setPlaceholder('Choose a name color')
     .setDisabled(disabled)
     .addOptions(
-      colorChoices.map(({ key, name, emoji, description }) => ({
-        label: name,
-        value: key,
-        emoji,
-        description,
+      colorChoices.map((entry) => ({
+        label: optionLabel(entry),
+        value: entry.key,
+        emoji: entry.emoji,
+        description: entry.description,
       })),
     )
   return new ActionRowBuilder().addComponents(select)
-}
-
-const missing = 'The palette needs setting up. Ask a server manager to publish **/club roles**.'
-
-// Discord renders these in the role's current color, including after /club paint.
-export function colorSamples(ids) {
-  if (!palette.every((entry) => ids[entry.key])) throw new UserError(missing)
-  return palette.map((entry) => `<@&${ids[entry.key]}>`).join('  ')
 }
 
 function checkRole(guild, role, entry) {
@@ -67,38 +67,6 @@ export async function ensurePalette(guild, store) {
       reason: 'AI Psychosis Club name colors',
     })
     store.update({ roles: { ...store.data.roles, [entry.key]: role.id } })
-  }
-}
-
-export async function onColorReaction(reaction, user, store, clubId) {
-  const { message, emoji } = reaction
-  const { guild, channelId, id } = message
-  // A saved message ID is sufficient even for an uncached post after a restart.
-  if (
-    user.bot ||
-    user.partial ||
-    emoji.id ||
-    !emoji.name ||
-    guild?.id !== clubId ||
-    channelId === store.data.testRoom?.channelId ||
-    store.data.posts['roles:' + channelId]?.id !== id
-  ) {
-    return
-  }
-
-  // Discord can omit the emoji presentation selector (e.g. the reset arrow).
-  const normalize = (name) => name.replaceAll('\uFE0F', '')
-  const choice = colorChoices.find((entry) => normalize(entry.emoji) === normalize(emoji.name))
-  if (!choice) return
-
-  try {
-    await setColor(guild, user.id, choice.key, store)
-  } finally {
-    // Leave the bot's reaction in place. Clear this member's tap even on a
-    // failed role change so they can retry without first toggling it off.
-    await reaction.users
-      .remove(user.id)
-      .catch((error) => logError('Reaction cleanup failed', error))
   }
 }
 
@@ -148,17 +116,24 @@ export async function setColor(guild, userId, key, store) {
     if (adding) await member.roles.remove(next.id, 'Undo incomplete color change')
     throw error
   }
-  if (!next) return 'Club color removed. Back to factory settings.'
+  if (!next) {
+    return {
+      content: old.length
+        ? '↩️ Your club color was removed.'
+        : '↩️ Your club color is already reset.',
+    }
+  }
   const hidden = member.roles.cache.some(
     (role) =>
       role.colors.primaryColor &&
       !Object.values(ids).includes(role.id) &&
       role.comparePositionTo(next) > 0,
   )
-  return (
-    `${choice.emoji} **${choice.name}** equipped.` +
-    (hidden ? ' A higher role sets your visible color.' : '')
-  )
+  const status = adding ? 'Selected' : 'Already selected'
+  const description =
+    `${choice.emoji} **${optionLabel(choice)}** · ${status}` +
+    (hidden ? '\nA higher role sets your visible name color.' : '')
+  return { embeds: [{ color: next.colors.primaryColor, description }] }
 }
 
 // Staff can recolor an existing role without making it self-assignable.
