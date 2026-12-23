@@ -3,9 +3,9 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { Collection, PermissionFlagsBits as P, RESTJSONErrorCodes } from 'discord.js'
+import { Collection, MessageFlags, PermissionFlagsBits as P, RESTJSONErrorCodes } from 'discord.js'
 import { colorRoleName, palette, templates, welcomes } from '../content.js'
-import { assignJoinColor, ensurePalette, onColorReaction, paintRole, setColor } from '../colors.js'
+import { assignJoinColor, ensurePalette, paintRole, setColor } from '../colors.js'
 import { onJoin, pickWelcome } from '../welcome.js'
 import { postKind, preview, publish } from '../posts.js'
 import { openStore } from '../store.js'
@@ -137,23 +137,45 @@ test('join colors recheck membership and never assign a repurposed role', async 
   assert.equal(held.size, 0)
 })
 
+function selectColor(handlers, member, channel, key) {
+  let response
+  return handlers
+    .interaction({
+      guild: member.guild,
+      guildId: member.guild.id,
+      user: { id: member.id },
+      channelId: channel.id,
+      customId: 'color',
+      values: [key],
+      inCachedGuild: () => true,
+      isChatInputCommand: () => false,
+      isStringSelectMenu: () => true,
+      isButton: () => false,
+      deferReply(options) {
+        assert.equal(options.flags, MessageFlags.Ephemeral)
+        this.deferred = true
+      },
+      editReply(payload) {
+        assert.ok(this.deferred)
+        response = payload
+      },
+      reply(payload) {
+        assert.equal(payload.flags, MessageFlags.Ephemeral)
+        response = payload
+      },
+    })
+    .then(() => response)
+}
+
 test('a manual pick wins on either side of a queued join', async (t) => {
   const { member, guild, channel, store, held } = fixture(t)
-  const { joinColor, reactionAdd, setupPicker } = clubHandlers(store, clubId)
-  await setupPicker(guild, channel.id)
-  const pick = () =>
-    reactionAdd(
-      {
-        message: { guild, channelId: channel.id, id: '1' },
-        emoji: { name: '🚀' },
-        users: { remove: async () => {} },
-      },
-      { id: member.id },
-    )
-  await Promise.all([joinColor(member), pick()])
+  const handlers = clubHandlers(store, clubId)
+  await handlers.setupPicker(guild, channel.id)
+  const pick = () => selectColor(handlers, member, channel, 'orange')
+  await Promise.all([handlers.joinColor(member), pick()])
   assert.deepEqual([...held.keys()], [store.data.roles.orange])
   held.clear()
-  await Promise.all([pick(), joinColor(member)])
+  await Promise.all([pick(), handlers.joinColor(member)])
   assert.deepEqual([...held.keys()], [store.data.roles.orange])
 })
 
@@ -179,100 +201,153 @@ test('publishing roles provisions once, survives restart and repairs deleted rol
   assert.notEqual(reopened.data.roles.red, old)
 })
 
-test('first install seeds the legend once, and rapid picks and reset clear only the member tap', async (t) => {
-  const { guild, store, held, channel, sent, reactions, dir } = fixture(t)
+test('the picker sends one standalone dropdown without embed or reaction permissions', async (t) => {
+  const { guild, store, channel, sent, reactions, dir } = fixture(t)
   const { setupPicker } = clubHandlers(store, clubId)
   await setupPicker(guild)
   await setupPicker({ ...guild, id: 'other' }, channel.id)
   assert.equal(sent.length, 0)
+  channel.permissionsFor = () => ({ has: (p) => ![p].flat().includes(P.SendMessages) })
+  await assert.rejects(setupPicker(guild, channel.id), /Send Messages/)
+  assert.deepEqual(store.data.roles, {})
+  channel.permissionsFor = () => ({
+    has: (p) =>
+      [p]
+        .flat()
+        .every((bit) => [P.ViewChannel, P.SendMessages, P.ReadMessageHistory].includes(bit)),
+  })
   await setupPicker(guild, channel.id)
-  const { reactionAdd, setupPicker: restart } = clubHandlers(openStore(dir), clubId)
-  await restart(guild, channel.id)
+  await clubHandlers(openStore(dir), clubId).setupPicker(guild, channel.id)
   assert.equal(sent.length, 1)
   assert.deepEqual(sent[0].allowedMentions.parse, [])
-  assert.deepEqual(reactions, [...palette.map((entry) => entry.emoji), '↩️'])
-  const select = sent[0].components[0].toJSON().components[0]
-  const rows = sent[0].embeds[0].fields[0].value.split('\n')
-  for (const [i, { key, emoji }] of palette.entries()) {
-    assert.equal(select.options[i].emoji.name, emoji)
-    assert.ok(rows[i].includes(`<@&${store.data.roles[key]}>`))
-  }
-  assert.match(rows.at(-1), /↩️.*Reset/)
-
-  const removed = []
-  const message = { id: '1', guild, channelId: channel.id, partial: true }
-  const tap = (name) =>
-    reactionAdd(
-      {
-        message,
-        emoji: { name },
-        users: { remove: async (id) => removed.push([name, id]) },
-      },
-      { id: 'person' },
-    )
-  held.set('team', { colors: { primaryColor: 0 } })
-  await Promise.all([tap('🚀'), tap('🔄')])
-  assert.deepEqual([...held.keys()], ['team', store.data.roles.blue])
-  await tap('↩')
-  assert.deepEqual([...held.keys()], ['team'])
-  assert.deepEqual(removed, [
-    ['🚀', 'person'],
-    ['🔄', 'person'],
-    ['↩', 'person'],
-  ])
+  assert.equal(sent[0].content, undefined)
+  assert.deepEqual(sent[0].embeds, [])
+  assert.deepEqual(reactions, [])
+  assert.equal(sent[0].components.length, 1)
+  const [menu] = sent[0].components[0].toJSON().components
+  assert.equal(menu.custom_id, 'color')
+  assert.equal(menu.disabled, false)
+  assert.deepEqual(
+    menu.options.map((o) => o.label),
+    [
+      'Red · Refused',
+      'Orange · Game Changer',
+      'Yellow · Absolutely!',
+      'Green · Noted',
+      'Cyan · As an AI',
+      'Blue · Regenerate',
+      'Purple · Thinking…',
+      'Pink · Certainly!',
+      'Reset',
+    ],
+  )
+  assert.deepEqual(
+    menu.options.map((o) => o.emoji.name),
+    [...palette.map((p) => p.emoji), '↩️'],
+  )
+  assert.deepEqual(
+    menu.options.map((o) => o.value),
+    [...palette.map((p) => p.key), 'reset'],
+  )
 })
 
-test('only recognized taps on a saved live picker can change roles or remove reactions', async (t) => {
-  const { guild, store, channel, held, roles } = fixture(t)
-  const { setupPicker, reactionAdd } = clubHandlers(store, clubId)
-  await setupPicker(guild, channel.id)
-  const removed = []
-  const reaction = {
-    message: { id: '1', guild, channelId: channel.id },
-    emoji: { name: '🚀' },
-    users: { remove: async (id) => removed.push(id) },
-  }
-  const user = { id: 'person' }
-  await reactionAdd(reaction, { ...user, bot: true })
-  await reactionAdd({ ...reaction, emoji: { name: '🚀', id: 'custom' } }, user)
-  await reactionAdd({ ...reaction, emoji: { name: '🎲' } }, user)
-  for (const change of [{ id: 'old' }, { channelId: 'other' }, { guild: { id: 'else' } }]) {
-    await reactionAdd({ ...reaction, message: { ...reaction.message, ...change } }, user)
-  }
-  store.update({ testRoom: { channelId: channel.id } })
-  await reactionAdd(reaction, user)
-  assert.deepEqual(removed, [])
-  assert.equal(held.size, 0)
-  store.update({ testRoom: null })
-  roles.get(store.data.roles.orange).permissions.bitfield = P.Administrator
-  await assert.rejects(onColorReaction(reaction, user, store, clubId), /repurposed/)
-  assert.equal(held.size, 0)
-  assert.deepEqual(removed, [user.id])
-})
-
-test('picker checks access before creating roles and a failed seed can be repaired in place', async (t) => {
-  const { guild, store, channel, sent, roles, reactions } = fixture(t)
-  const { setupPicker } = clubHandlers(store, clubId)
-  channel.permissionsFor = () => ({ has: (permission) => permission !== P.ManageMessages })
-  await assert.rejects(setupPicker(guild, channel.id), /Manage Messages/)
-  channel.permissionsFor = () => ({ has: (p) => ![p].flat().includes(P.AddReactions) })
-  await assert.rejects(setupPicker(guild, channel.id), /Add Reactions/)
-  assert.equal(roles.size, 0)
-  assert.equal(sent.length, 0)
-  channel.permissionsFor = () => ({ has: () => true })
-  const send = channel.send
-  channel.send = async (payload) => ({
-    ...(await send(payload)),
-    react: async () => {
-      throw Error('rate limited')
+test('staff preview and refresh a selector without an editor or an embed', async (t) => {
+  const { guild, channel, member, store, roles, sent, reactions } = fixture(t)
+  const { interaction } = clubHandlers(store, clubId)
+  let reply
+  const command = {
+    guild,
+    member,
+    guildId: guild.id,
+    channelId: channel.id,
+    commandName: 'club',
+    options: { getSubcommand: () => 'roles', getChannel: () => channel },
+    inCachedGuild: () => true,
+    isChatInputCommand: () => true,
+    isStringSelectMenu: () => false,
+    isMessageContextMenuCommand: () => false,
+    isButton: () => false,
+    isModalSubmit: () => false,
+    memberPermissions: member.permissions,
+    reply: (payload) => {
+      reply = payload
     },
-  })
-  await assert.rejects(setupPicker(guild, channel.id), /rate limited/)
-  channel.messages = { edit: async (id) => ({ id, react: (emoji) => reactions.push(emoji) }) }
-  await publish(channel, 'roles', store.data.posts['roles:123'].id, templates.roles, store, '2')
+  }
+  await interaction(command)
+  assert.equal(reply.flags, MessageFlags.Ephemeral)
+  assert.deepEqual(reply.embeds, [])
+  assert.equal(reply.components[0].toJSON().components[0].disabled, true)
+  const buttons = reply.components[1].toJSON().components
+  assert.deepEqual(
+    buttons.map((button) => button.label),
+    ['Publish', 'Discard'],
+  )
+  assert.equal(roles.size, 0)
+  const click = {
+    ...command,
+    isChatInputCommand: () => false,
+    isButton: () => true,
+    customId: buttons[0].custom_id,
+    message: { id: 'draft', embeds: [] },
+    deferUpdate() {},
+    editReply: (payload) => {
+      reply = payload
+    },
+  }
+  await interaction(click)
+  assert.match(reply.content, /View post/)
   assert.equal(sent.length, 1)
-  assert.equal(roles.size, palette.length)
-  assert.equal(reactions.length, palette.length + 1)
+  assert.deepEqual(store.data.posts['roles:123'], { id: '1' })
+  const message = {
+    id: '1',
+    channelId: channel.id,
+    author: { id: 'bot' },
+    embeds: [],
+    components: [{ components: [{ customId: 'color', disabled: false }] }],
+  }
+  await interaction({
+    ...command,
+    isChatInputCommand: () => false,
+    isMessageContextMenuCommand: () => true,
+    client: { user: { id: 'bot' } },
+    targetMessage: message,
+  })
+  const refresh = reply.components[1].toJSON().components[0]
+  assert.equal(refresh.custom_id, 'publish:roles:123:1')
+  let edit
+  channel.messages = {
+    edit: async (id, payload) => {
+      edit = payload
+      return { id, url: 'edited' }
+    },
+  }
+  await interaction({ ...click, customId: refresh.custom_id })
+  assert.deepEqual(edit.embeds, [])
+  assert.equal(edit.components[0].toJSON().components[0].disabled, false)
+  assert.equal(sent.length, 1)
+  assert.deepEqual(reactions, [])
+})
+
+test('private feedback confirms selection, higher roles, repeated choices, reset and failure', async (t) => {
+  const { guild, member, store, roles, held, channel, sent } = fixture(t)
+  const handlers = clubHandlers(store, clubId)
+  await handlers.setupPicker(guild, channel.id)
+  const pick = (key) => selectColor(handlers, member, channel, key)
+  const chosen = await pick('orange')
+  assert.match(chosen.embeds[0].description, /🚀.*Orange · Game Changer.*Selected/)
+  assert.equal(chosen.embeds[0].color, roles.get(store.data.roles.orange).colors.primaryColor)
+  assert.match((await pick('orange')).embeds[0].description, /Already selected/)
+  held.set('staff', { id: 'staff', colors: { primaryColor: 1 }, comparePositionTo: () => 1 })
+  assert.match((await pick('pink')).embeds[0].description, /higher role/)
+  assert.deepEqual([...held.keys()], ['staff', store.data.roles.pink])
+  assert.match((await pick('reset')).content, /removed/)
+  assert.match((await pick('reset')).content, /already reset/)
+  roles.get(store.data.roles.orange).permissions.bitfield = P.Administrator
+  assert.match((await pick('orange')).content, /repurposed/)
+  store.update({ testRoom: { channelId: channel.id } })
+  assert.match((await pick('red')).content, /sample/)
+  assert.deepEqual([...held.keys()], ['staff'])
+  assert.equal(sent.length, 1)
 })
 
 test('color switches and reset leave unrelated roles alone, including during a failed switch', async (t) => {

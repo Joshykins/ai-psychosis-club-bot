@@ -33,12 +33,12 @@ export function testGuide() {
           {
             name: 'Write your own test',
             value:
-              '**/club rules**, **/club roles** or **/club announce** open the editor. Use **Send test** to try your draft here. The test picker keeps real roles untouched.',
+              '**/club rules** and **/club announce** open the editor. **/club roles** previews the dropdown. Use **Send test** to try your draft here. The test picker keeps real roles untouched.',
           },
           {
             name: 'Live commands · use outside this room',
             value:
-              '**/club roles channel:#color-picker** publishes the picker. New members get a random color. React to change it or tap ↩️ to reset. **/color** opens the menu. **/club paint** changes a role color. **/club welcome** sets the join channel and **/club pause** stops welcomes.',
+              '**/club roles channel:#color-picker** publishes the picker. New members get a random color. Use the dropdown or **/color** to change or reset it. **/club paint** changes a role color. **/club welcome** sets the join channel and **/club pause** stops welcomes.',
           },
           { name: 'Find this guide', value: '**/club test** links back here.' },
         ],

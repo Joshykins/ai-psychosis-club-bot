@@ -8,9 +8,9 @@ import {
   ModalSubmitInteraction,
   ButtonInteraction,
   MessageFlags,
-  Partials,
+  StringSelectMenuInteraction,
 } from 'discord.js'
-import { ensurePalette, setColor } from '../colors.js'
+import { colorMenu, ensurePalette, setColor } from '../colors.js'
 import { palette, templates } from '../content.js'
 import { clubHandlers } from '../interactions.js'
 
@@ -113,7 +113,7 @@ test('Discord command → form → private preview → edited preview → public
 })
 
 test('Discord sends permissionless role creation and single-role PUT and DELETE requests', async (t) => {
-  const client = new Client({ intents: [], partials: [Partials.Message, Partials.Reaction] })
+  const client = new Client({ intents: [] })
   t.after(() => client.destroy())
   const bot = { id: '100000000000000001', username: 'HalluciNate', bot: true }
   const user = { id: '100000000000000002', username: 'Member' }
@@ -174,27 +174,44 @@ test('Discord sends permissionless role creation and single-role PUT and DELETE 
     ['remove', memberPath + '/roles/' + store.data.roles.red],
   ])
 
-  // A cold gateway cache has no message or prior user. Exercise discord.js's
-  // actual partial reaction and its member-specific DELETE endpoint.
+  // Exercise Discord's real component interaction and deferred ephemeral reply.
   changes.length = 0
-  const messageId = '100000000000000005'
-  store.update({ posts: { ['roles:' + channelId]: { id: messageId } } })
-  const { reaction, user: actor } = client.actions.MessageReactionAdd.handle({
-    guild_id: clubId,
+  const message = {
+    id: '100000000000000005',
     channel_id: channelId,
-    message_id: messageId,
-    user_id: user.id,
-    member: { user, roles: [store.data.roles.red] },
-    emoji: { id: null, name: '🔄' },
+    author: bot,
+    type: 0,
+    embeds: [],
+    components: [colorMenu(store.data.roles).toJSON()],
+  }
+  const selection = new StringSelectMenuInteraction(client, {
+    id: '100000000000000006',
+    application_id: bot.id,
+    guild_id: clubId,
+    channel: { id: channelId, type: 0, guild_id: clubId },
+    member: { user, roles: [store.data.roles.red], permissions: '0' },
+    token: 'mock',
+    type: 3,
+    entitlements: [],
+    authorizing_integration_owners: { 0: clubId },
+    message,
+    data: { component_type: 3, custom_id: 'color', values: ['blue'] },
   })
-  assert.equal(reaction.message.partial, true)
-  await clubHandlers(store, clubId).reactionAdd(reaction, actor)
+  let callback, confirmation
+  client.rest.post = async (path, { body }) => {
+    callback = body
+  }
+  client.rest.patch = async (path, { body }) => {
+    assert.match(decodeURIComponent(path), /messages\/@original$/)
+    confirmation = body
+    return JSON.parse(JSON.stringify({ ...message, ...body }))
+  }
+  await clubHandlers(store, clubId).interaction(selection)
+  assert.equal(callback.type, 5)
+  assert.equal(callback.data.flags, MessageFlags.Ephemeral)
+  assert.match(confirmation.embeds[0].description, /Blue · Regenerate/)
   assert.deepEqual(changes, [
     ['add', memberPath + '/roles/' + store.data.roles.blue],
     ['remove', memberPath + '/roles/' + store.data.roles.red],
-    [
-      'remove',
-      `/channels/${channelId}/messages/${messageId}/reactions/${encodeURIComponent('🔄')}/${user.id}`,
-    ],
   ])
 })
