@@ -11,7 +11,7 @@ import {
   RESTJSONErrorCodes,
 } from 'discord.js'
 import { templates } from './content.js'
-import { colorMenu, ensurePalette } from './colors.js'
+import { colorLegend, colorMenu, ensurePalette } from './colors.js'
 import { UserError } from './errors.js'
 
 function footer(kind) {
@@ -53,27 +53,22 @@ export function editor(target, draft) {
 }
 
 function card(kind, draft, preview, ids) {
-  if (kind === 'roles') {
-    return {
-      embeds: [],
-      components: [colorMenu(ids, preview)],
-      allowedMentions: { parse: [] },
-    }
-  }
-  const { title, description } = draft
+  const picker = kind === 'roles'
+  const { title, description } = picker ? templates.roles : draft
   if (!title?.trim() || !description?.trim())
     throw new UserError('Fill in both the title and body.')
   const embed = { title, description, color: templates[kind].color, footer: { text: footer(kind) } }
+  if (picker) embed.fields = [{ name: templates.roles.fieldName, value: colorLegend(ids) }]
   return {
     embeds: [embed],
-    components: [],
+    components: picker ? [colorMenu(ids, preview)] : [],
     allowedMentions: { parse: [] },
   }
 }
 
 export function sampleCard(kind, draft, ids) {
   const payload = card(kind, draft, true, ids)
-  if (payload.embeds.length) payload.embeds[0].footer.text += '  •  Test'
+  payload.embeds[0].footer.text += '  •  Test'
   return payload
 }
 
@@ -126,10 +121,10 @@ export async function publish(channel, kind, messageId, draft, store, nonce) {
     if (
       !channel
         .permissionsFor(channel.guild.members.me)
-        .has([P.ViewChannel, P.SendMessages, P.ReadMessageHistory])
+        .has([P.ViewChannel, P.SendMessages, P.EmbedLinks, P.ReadMessageHistory])
     ) {
       throw new UserError(
-        'Check my View Channel, Send Messages and Read Message History permissions.',
+        'Check my View Channel, Send Messages, Embed Links and Read Message History permissions.',
       )
     }
     await ensurePalette(channel.guild, store)

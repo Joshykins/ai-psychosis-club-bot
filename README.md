@@ -24,15 +24,15 @@ pnpm test
 3. Open the **Waiting for installation** link in the worker logs. Authorize it for your test server. It requests View Channel, Send Messages, Embed Links, Read Message History, Add Reactions and Manage Roles. No Administrator access is needed. Look for **Club commands registered** in the logs.
 4. Review channel permissions and the [role order](https://docs.discord.com/developers/topics/permissions). Keep HalluciNate above the color roles and below staff. A member’s highest colored role determines their visible name color.
 
-## Set up the color dropdown
+## Set up the color picker
 
-Give HalluciNate View Channel, Send Messages and Read Message History in `#color-picker`. You can keep the channel read-only for members. The picker works without Embed Links, Add Reactions or Manage Messages.
+Give HalluciNate View Channel, Send Messages, Embed Links and Read Message History in `#color-picker`. You can keep the channel read-only for members. The picker works without Add Reactions or Manage Messages.
 
-Run `/club roles channel:#color-picker` as a manager, review the disabled dropdown in the private preview and publish it. The message contains only the dropdown. Each option shows the emoji, color and role name. Selecting an option gives the member a private confirmation, including a warning if a higher role sets their visible color. Choose **Reset** to remove the club color. The same menu is available through `/color`.
+Run `/club roles channel:#color-picker` as a manager, review the private preview and publish it. The embed shows all eight colors and their roles above a single dropdown. Each option shows the emoji, color and role name. Selecting an option gives the member a private confirmation, including a warning if a higher role sets their visible color. Choose **Reset** to remove the club color. The same menu is available through `/color`.
 
 Once the palette exists, new human members get one random color after any membership screening. This works even when welcomes are paused. A member who already has a palette role keeps it. Reset leaves the member without a club color until they pick again or rejoin. Restarting the worker never reshuffles the server.
 
-If you run an older picker, rename its eight existing roles in place to match the emoji and name in [content.js](./content.js). Keep the original role IDs. Remove the old bot reactions and republish with `/club roles` to replace the old embed with a dropdown. The worker refuses to assign a role with an unexpected name.
+If you run an older picker, rename its eight existing roles in place to match the emoji and name in [content.js](./content.js). Keep the original role IDs. Remove the old bot reactions and republish with `/club roles` to refresh the embed and dropdown in place. The worker refuses to assign a role with an unexpected name.
 
 For an unattended first install, set the optional `DISCORD_COLOR_CHANNEL_ID` to a text channel ID in the configured server. On startup HalluciNate publishes the default picker only if there is no saved roles post for that channel. Restarts leave edits and deletions alone. Republish with `/club roles` to repair a deleted post.
 
@@ -51,7 +51,7 @@ Server managers control posts. The editor opens a private preview after you subm
 | Command | Result |
 | --- | --- |
 | `/club rules` | Review the proposed house rules, edit the wording and publish in the current or selected channel. |
-| `/club roles` | Publish or repair the color dropdown. Publishing creates eight cosmetic roles with no permissions. Requires Manage Roles too. |
+| `/club roles` | Publish or repair the color embed and dropdown. Publishing creates eight cosmetic roles with no permissions. Requires Manage Roles too. |
 | `/club announce` | Write a new announcement. Each published announcement gets its own message. |
 | `/club welcome` | See a private sample with your avatar and check where welcomes go. |
 | `/club welcome channel:#welcome` | Enable automatic welcomes in that channel. Each human join gets a rotating joke, a wave and two reactions. |
@@ -59,7 +59,7 @@ Server managers control posts. The editor opens a private preview after you subm
 | `/club paint role:@Artists hex:#A68AFF` | Replace an editable role’s color or gradient with a solid color. Requires Manage Roles and the appropriate role position. |
 | `/color` | Any member can pick one color or reset. The same menu works on the roles post. |
 
-Use **Apps → Edit club post** on a published message to revise it. Running `/club rules` again reopens the last published text. Running `/club roles` again previews the dropdown and lets you refresh it in place. A deleted rules or roles post is recreated on the next publish. If someone deleted a color role, republish the roles post to repair the picker.
+Use **Apps → Edit club post** on a published message to revise it. Running `/club rules` again reopens the last published text. Running `/club roles` again previews the embed and dropdown and lets you refresh them in place. A deleted rules or roles post is recreated on the next publish. If someone deleted a color role, republish the roles post to repair the picker.
 
 HalluciNate remembers the IDs of the roles it creates. Recoloring other roles never makes them available for self-assignment. Keep the palette roles free of server permissions and channel overrides. Changing their names or granting them permissions disables assignment until corrected.
 

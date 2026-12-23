@@ -201,7 +201,7 @@ test('publishing roles provisions once, survives restart and repairs deleted rol
   assert.notEqual(reopened.data.roles.red, old)
 })
 
-test('the picker sends one standalone dropdown without embed or reaction permissions', async (t) => {
+test('the picker sends a silent color embed and dropdown without reaction permissions', async (t) => {
   const { guild, store, channel, sent, reactions, dir } = fixture(t)
   const { setupPicker } = clubHandlers(store, clubId)
   await setupPicker(guild)
@@ -209,19 +209,34 @@ test('the picker sends one standalone dropdown without embed or reaction permiss
   assert.equal(sent.length, 0)
   channel.permissionsFor = () => ({ has: (p) => ![p].flat().includes(P.SendMessages) })
   await assert.rejects(setupPicker(guild, channel.id), /Send Messages/)
+  channel.permissionsFor = () => ({ has: (p) => ![p].flat().includes(P.EmbedLinks) })
+  await assert.rejects(setupPicker(guild, channel.id), /Embed Links/)
   assert.deepEqual(store.data.roles, {})
   channel.permissionsFor = () => ({
     has: (p) =>
       [p]
         .flat()
-        .every((bit) => [P.ViewChannel, P.SendMessages, P.ReadMessageHistory].includes(bit)),
+        .every((bit) =>
+          [P.ViewChannel, P.SendMessages, P.EmbedLinks, P.ReadMessageHistory].includes(bit),
+        ),
   })
   await setupPicker(guild, channel.id)
   await clubHandlers(openStore(dir), clubId).setupPicker(guild, channel.id)
   assert.equal(sent.length, 1)
   assert.deepEqual(sent[0].allowedMentions.parse, [])
   assert.equal(sent[0].content, undefined)
-  assert.deepEqual(sent[0].embeds, [])
+  assert.equal(sent[0].embeds.length, 1)
+  const [embed] = sent[0].embeds
+  assert.equal(embed.title, 'What color is your name today?')
+  assert.match(embed.description, /dropdown.*Reset/)
+  assert.doesNotMatch(JSON.stringify(embed), /react/i)
+  assert.equal(embed.fields[0].name, 'Name colors')
+  const rows = embed.fields[0].value.split('\n')
+  assert.equal(rows.length, palette.length + 1)
+  for (const [index, { key }] of palette.entries()) {
+    assert.ok(rows[index].endsWith(`<@&${store.data.roles[key]}>`))
+  }
+  assert.match(rows.at(-1), /↩️.*Reset/)
   assert.deepEqual(reactions, [])
   assert.equal(sent[0].components.length, 1)
   const [menu] = sent[0].components[0].toJSON().components
@@ -251,7 +266,7 @@ test('the picker sends one standalone dropdown without embed or reaction permiss
   )
 })
 
-test('staff preview and refresh a selector without an editor or an embed', async (t) => {
+test('staff can preview the palette before setup and restore the embed on an existing selector', async (t) => {
   const { guild, channel, member, store, roles, sent, reactions } = fixture(t)
   const { interaction } = clubHandlers(store, clubId)
   let reply
@@ -275,7 +290,8 @@ test('staff preview and refresh a selector without an editor or an embed', async
   }
   await interaction(command)
   assert.equal(reply.flags, MessageFlags.Ephemeral)
-  assert.deepEqual(reply.embeds, [])
+  assert.match(reply.embeds[0].fields[0].value, /🚀 Game Changer/)
+  assert.doesNotMatch(reply.embeds[0].fields[0].value, /<@&/)
   assert.equal(reply.components[0].toJSON().components[0].disabled, true)
   const buttons = reply.components[1].toJSON().components
   assert.deepEqual(
@@ -288,7 +304,7 @@ test('staff preview and refresh a selector without an editor or an embed', async
     isChatInputCommand: () => false,
     isButton: () => true,
     customId: buttons[0].custom_id,
-    message: { id: 'draft', embeds: [] },
+    message: { id: 'draft', embeds: reply.embeds },
     deferUpdate() {},
     editReply: (payload) => {
       reply = payload
@@ -322,7 +338,8 @@ test('staff preview and refresh a selector without an editor or an embed', async
     },
   }
   await interaction({ ...click, customId: refresh.custom_id })
-  assert.deepEqual(edit.embeds, [])
+  assert.equal(edit.embeds.length, 1)
+  assert.deepEqual(edit.embeds, sent[0].embeds)
   assert.equal(edit.components[0].toJSON().components[0].disabled, false)
   assert.equal(sent.length, 1)
   assert.deepEqual(reactions, [])
@@ -506,6 +523,8 @@ test('test room replays specific intros and buttons without touching live settin
   for (const button of buttons) await send(null, { button })
   assert.equal(sent[2].embeds[0].description, welcomes[0].replace('{user}', '<@person>'))
   assert.equal(reactions.length, 6)
+  assert.equal(sent[4].embeds[0].title, templates.roles.title)
+  assert.match(sent[4].embeds[0].footer.text, /Test$/)
   assert.equal(sent[4].components[0].toJSON().components[0].disabled, true)
   assert.equal(postKind({ ...sent[5], author: { id: 'bot' } }, 'bot'), undefined)
   assert.match(await send('intro', { channelId: 'live' }), /Run tests in/)
