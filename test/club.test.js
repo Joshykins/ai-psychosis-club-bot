@@ -1,8 +1,12 @@
 import assert from 'node:assert/strict'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { Events, MessageFlags, PermissionFlagsBits as P, Routes } from 'discord.js'
 import { respond } from 'discordjs-test-kit'
-import { test, vi } from 'vitest'
+import { onTestFinished, test, vi } from 'vitest'
 import { colorRoleName, palette, templates, welcomes } from '../content.js'
+import { openStore } from '../store.js'
 import { pickWelcome } from '../welcome.js'
 import { body, openClub, openPicker } from './club.js'
 
@@ -11,6 +15,8 @@ test('welcomes use the avatar, three distinct reactions and never repeat after r
   const elsewhere = discord.guild('Elsewhere')
   const welcome = discord.textChannel(server, 'welcome')
   const errors = vi.spyOn(console, 'error')
+  // The same roll twice: only the saved last welcome keeps the second one different.
+  vi.spyOn(Math, 'random').mockReturnValue(0)
   await startBot()
   discord.member(server, 'Early')
   await owner.runCommand(general, 'club welcome', { channel: welcome })
@@ -465,4 +471,137 @@ test('an old test draft cannot publish after the test room moves', async () => {
   await owner.click(old, 'Send test')
   await discord.waitForMessage(room, 'Run tests in')
   assert.equal(discord.messages(room).length, 2)
+})
+
+test('/color opens the private dropdown, but not before setup or in the test room', async () => {
+  const { discord, owner, server, general, startBot, rolesOf } = await openClub()
+  const room = discord.textChannel(server, 'bot-test')
+  const alice = discord.member(server, 'Alice')
+  await startBot()
+  assert.match((await alice.runCommand(general, 'color')).content, /needs setting up/)
+  await owner.click(await owner.runCommand(general, 'club roles'), 'Publish')
+  await owner.runCommand(general, 'club test', { channel: room })
+  const menu = await alice.runCommand(general, 'color')
+  assert.equal(menu.flags, MessageFlags.Ephemeral)
+  await alice.select(menu, 'Cyan · As an AI')
+  assert.deepEqual(await rolesOf(alice), ['🤖 As an AI'])
+  assert.match((await alice.runCommand(room, 'color')).content, /elsewhere/)
+})
+
+test('pausing stops welcomes, and /club welcome never sends its sample to the channel', async () => {
+  const { discord, server, owner, general, startBot } = await openClub()
+  const welcome = discord.textChannel(server, 'welcome')
+  await startBot()
+  const on = await owner.runCommand(general, 'club welcome', { channel: welcome })
+  assert.equal(on.flags, MessageFlags.Ephemeral)
+  assert.match(on.content, new RegExp(`go to <#${welcome.id}>`))
+  assert.match((await owner.runCommand(general, 'club pause')).content, /are off/)
+  assert.match((await owner.runCommand(general, 'club welcome')).content, /are off/)
+  discord.member(server, 'Alice')
+  await discord.waitForIdle()
+  assert.deepEqual(discord.messages(welcome), [])
+  assert.deepEqual(discord.messages(general), [])
+})
+
+test('discarding a draft clears the preview and posts nothing', async () => {
+  const { discord, owner, general, startBot } = await openClub()
+  await startBot()
+  const preview = await owner.runCommand(general, 'club rules', {}, {})
+  await owner.click(preview, 'Discard')
+  assert.equal(preview.content, 'Draft discarded.')
+  assert.deepEqual([preview.embeds, preview.components], [[], []])
+  assert.deepEqual(discord.messages(general), [])
+})
+
+test('staff need access to the channel, and Manage Roles to publish the picker or paint', async () => {
+  const { discord, server, owner, general, startBot, store } = await openClub()
+  const news = discord.textChannel(server, 'news')
+  const team = discord.role(server, 'Team')
+  const lead = discord.role(server, 'Lead')
+  owner.moveRole(lead, { above: team })
+  const manager = discord.member(server, 'Manager', { permissions: P.ManageGuild, roles: [lead] })
+  await startBot()
+  const run = async (command, options) =>
+    (await manager.runCommand(general, command, options)).content
+  assert.match(await run('club roles'), /You need Manage Roles/)
+  assert.match(await run('club paint', { role: team, hex: '#A68AFF' }), /both need Manage Roles/)
+  discord.deny(news, manager, P.SendMessages)
+  assert.match(await run('club announce', { channel: news }), /You need post access/)
+  discord.allow(news, manager, P.SendMessages)
+  discord.deny(news, 'bot', P.AddReactions)
+  assert.match(await run('club welcome', { channel: news }), /need Add Reactions/)
+  assert.equal(store().data.welcomeChannel, undefined)
+})
+
+test('the bot sets its own icons once and keeps the ones it has', async () => {
+  const { discord, startBot, guild, requests } = await openClub()
+  const edits = () => requests.filter(({ method }) => method === 'PATCH').map(({ path }) => path)
+  await startBot()
+  await discord.waitForIdle()
+  assert.deepEqual(edits().sort(), [Routes.currentApplication(), Routes.user()].sort())
+  assert.ok(guild().client.user.avatar)
+  requests.length = 0
+  await startBot()
+  await discord.waitForIdle()
+  assert.deepEqual(edits(), [])
+})
+
+test('installing the bot while it runs registers its commands, in the club only', async () => {
+  const { discord, server, startBot, guild, requests } = await openClub()
+  await startBot()
+  await discord.waitForIdle()
+  requests.length = 0
+  guild().client.emit(Events.GuildCreate, guild())
+  discord.guild('Elsewhere')
+  await discord.waitForIdle()
+  assert.deepEqual(
+    requests.filter(({ method }) => method === 'PUT').map(({ path }) => path),
+    [Routes.applicationGuildCommands(guild().client.application.id, server.id)],
+  )
+})
+
+test('the test guide is updated in place, replaced once deleted, and kept out of live welcomes', async () => {
+  const { discord, server, owner, general, startBot, guild, store } = await openClub()
+  const room = discord.textChannel(server, 'bot-test')
+  await startBot()
+  const setUp = async (channel) =>
+    (await owner.runCommand(general, 'club test', { channel })).content
+  await setUp(room)
+  const [guide] = discord.messages(room)
+  assert.ok((await setUp(room)).includes(guide.id))
+  assert.deepEqual(discord.messages(room), [guide])
+  await guild().channels.cache.get(room.id).messages.delete(guide.id)
+  await setUp(room)
+  const [replacement] = discord.messages(room)
+  assert.equal(store().data.testRoom.guideId, replacement.id)
+  await owner.runCommand(general, 'club welcome', { channel: general })
+  assert.match(await setUp(general), /separate channel/)
+  assert.equal(store().data.testRoom.channelId, room.id)
+})
+
+test('saving over a deleted announcement says so and logs no interaction token', async () => {
+  const { discord, owner, general, startBot, guild } = await openClub()
+  await startBot()
+  const form = { Title: 'Meetup', [body]: 'Bring a duck' }
+  await owner.click(await owner.runCommand(general, 'club announce', {}, form), 'Publish')
+  const [post] = discord.messages(general)
+  const edit = await owner.runMessageCommand(general, 'Edit club post', post, {})
+  await guild().channels.cache.get(general.id).messages.delete(post.id)
+  const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+  await owner.click(edit, 'Save changes')
+  await discord.waitForMessage(general, 'That message was deleted')
+  assert.deepEqual(errors.mock.calls, [
+    ['Interaction failed', 'DiscordAPIError[10008]', 10008, 404],
+  ])
+})
+
+test('a damaged settings file stops the bot instead of being replaced', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'hallucinate-'))
+  onTestFinished(() => rmSync(dir, { force: true, recursive: true }))
+  const file = join(dir, 'club.json')
+  for (const damaged of ['{"roles":{"red":', '{"posts":{}}', '{"roles":{}}']) {
+    writeFileSync(file, damaged)
+    assert.throws(() => openStore(dir))
+    assert.equal(readFileSync(file, 'utf8'), damaged)
+  }
 })
